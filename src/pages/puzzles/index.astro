@@ -1,0 +1,6 @@
+---
+import {posts,puzzlePath} from '../../lib/site'
+import Layout from '../../components/Layout.astro'
+const all=await posts(), topics=[...new Set(all.flatMap(p=>p.data.topics))].sort()
+---
+<Layout title="All puzzles"><h1>All puzzles</h1>{!all.length && <p>The first puzzle is on its way.</p>}{topics.map(t=><section><h2>{t}</h2>{all.filter(p=>p.data.topics.includes(t)).map(p=><p><a href={puzzlePath(p)}>{p.data.title}</a><br/>{p.data.teaser}</p>)}</section>)}</Layout>

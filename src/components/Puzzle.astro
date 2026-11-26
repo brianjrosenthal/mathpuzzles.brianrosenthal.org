@@ -1,0 +1,6 @@
+---
+import {marked} from 'marked'
+const {post}=Astro.props
+const [question,hint,solution,further]=post.body.trim().split(/^## (?:Hint|Solution|Go further)[ \t]*\r?$/m)
+---
+<article><div class="meta">{post.data.topics.join(' · ')}　<span aria-label={post.data.difficulty+' out of three stars'}>{'★'.repeat(post.data.difficulty)}</span></div><h1>{post.data.title}</h1><Fragment set:html={marked.parse(question)}/><details><summary>Hint</summary><Fragment set:html={marked.parse(hint)}/></details><details><summary>Solution</summary><Fragment set:html={marked.parse(solution)}/></details>{further && <section><h2>Go further</h2><Fragment set:html={marked.parse(further)}/></section>}</article>

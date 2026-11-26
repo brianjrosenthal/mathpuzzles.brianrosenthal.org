@@ -1,0 +1,7 @@
+---
+import {posts} from '../../lib/site'
+import Layout from '../../components/Layout.astro'
+import Puzzle from '../../components/Puzzle.astro'
+export async function getStaticPaths(){return (await posts()).map(post=>({params:{slug:post.id},props:{post}}))}
+---
+<Layout title={Astro.props.post.data.title}><Puzzle post={Astro.props.post}/></Layout>

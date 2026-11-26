@@ -1,0 +1,7 @@
+---
+import Layout from '../components/Layout.astro'
+import Puzzle from '../components/Puzzle.astro'
+import {posts,path,puzzlePath} from '../lib/site'
+const [latest,...rest]=await posts()
+---
+<Layout title="Home">{latest ? <Puzzle post={latest}/> : <><h1>Math Puzzles</h1><p>The first puzzle is on its way. Bring a pencil and a scrap of paper.</p></>}<section class="archive">{rest.length>0 && <h2>Earlier puzzles</h2>}{rest.slice(0,6).map(p=><p><a href={puzzlePath(p)}>{p.data.title}</a><br/>{p.data.teaser}</p>)}<a href={path('puzzles/')}>All puzzles</a></section></Layout>

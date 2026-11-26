@@ -1,0 +1,24 @@
+{
+  "name": "mathpuzzles",
+  "version": "1.0.0",
+  "description": "",
+  "main": "index.js",
+  "scripts": {
+    "test": "node --test scripts/*.test.mjs",
+    "dev": "astro dev",
+    "dev:sample": "SAMPLES=1 astro dev",
+    "build": "astro build"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "type": "module",
+  "dependencies": {
+    "@fontsource/dm-sans": "^5.3.0",
+    "@fontsource/dm-serif-text": "^5.3.0",
+    "astro": "^7.4.13",
+    "marked": "^18.3.0",
+    "parse5": "^8.1.1",
+    "yaml": "^2.9.1"
+  }
+}
