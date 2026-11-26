@@ -4,7 +4,7 @@ Brian Rosenthal’s static Astro site for fourth and fifth graders.
 ## Make a puzzle
 On a new machine install Node 24 with npm, Git, the GitHub CLI, Python 3 and the Codex CLI. Sign in with `gh auth login` and `codex login`. Configure Git for SSH pushes to GitHub, clone this repository, enter it, and run `npm ci`.
 
-Run `./post.sh` or `./post.sh "magic squares"` on main. Set PUZZLE_MODEL to choose a model. The script pulls, runs a noninteractive writer rooted in .run, checks the Markdown, builds, commits the post, pushes, and watches its Pages run. Use `./post.sh --draft-only` for a trial. To publish a reviewed draft run `node scripts/pipeline.mjs publish --model NAME`. Move an existing draft aside before starting a new one.
+Run `./post.sh` or `./post.sh "magic squares"` on main. Set PUZZLE_MODEL to choose a model. The script pulls, runs a noninteractive writer rooted in .run, checks the Markdown, builds, commits the post, pushes, and watches its Pages run. Every successful run publishes immediately after verification and the build.
 
 ## Review
 Appendix A lives in scripts/prompt.md. The brief includes all prior titles, topics, teasers, difficulty and requests, plus the newest three posts in full. The writer must run a solver in .run, verify uniqueness and every numerical claim, and check the follow-up. Inspect the solver there. Structural checks alone cannot establish a puzzle’s mathematics.

@@ -2,9 +2,10 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 root=$(pwd -P)
-draft_only=false
-if [[ ${1-} == --draft-only ]]; then draft_only=true; shift; fi
-if (( $# > 1 )); then echo 'Usage: ./post.sh [--draft-only] ["subject"]' >&2; exit 1; fi
+if (( $# > 1 )) || [[ ${1-} == --draft-only ]]; then
+  echo 'Usage: ./post.sh ["subject"]. Every successful run publishes a puzzle.' >&2
+  exit 1
+fi
 mkdir .post-lock || { echo 'Another post is running. Check .post-lock before retrying.' >&2; exit 1; }
 trap 'rmdir .post-lock' EXIT
 git pull --rebase
@@ -19,5 +20,4 @@ codex -a never exec "${args[@]}" "$request" 2> .run/writer.log || { tail -20 .ru
 [[ -s .run/post.md ]] || { echo 'Writer finished without .run/post.md.' >&2; exit 1; }
 node scripts/pipeline.mjs check || { echo 'Draft failed the checks. See problems above.' >&2; exit 2; }
 model=${PUZZLE_MODEL:-$(sed -n 's/^model: //p' .run/writer.log | head -1)}
-if "$draft_only"; then echo "Checked draft: .run/post.md (model ${model:-codex})"; exit 0; fi
 node scripts/pipeline.mjs publish --model "${model:-codex}"
