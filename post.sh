@@ -15,7 +15,7 @@ if (( $# )); then request="$request The requested subject, copied exactly, follo
 $1"; fi
 args=(--sandbox workspace-write --cd "$root/.run" --ephemeral --ignore-user-config)
 if [[ -n ${PUZZLE_MODEL:-} ]]; then args+=(--model "$PUZZLE_MODEL"); fi
-codex -a never exec "${args[@]}" "$request" 2> >(tee .run/writer.log >&2)
+codex -a never exec "${args[@]}" "$request" 2> .run/writer.log || { tail -20 .run/writer.log >&2; exit 1; }
 [[ -s .run/post.md ]] || { echo 'Writer finished without .run/post.md.' >&2; exit 1; }
 node scripts/pipeline.mjs check || { echo 'Draft failed the checks. See problems above.' >&2; exit 2; }
 model=${PUZZLE_MODEL:-$(sed -n 's/^model: //p' .run/writer.log | head -1)}
