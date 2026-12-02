@@ -1,0 +1,27 @@
+; NOT USED by the current deployment (DreamHost; see docs/deployment.md). Goes
+; with apache-vhost.conf.example on a self-managed server: a PHP-FPM pool that
+; runs the app as the user who owns the files, not as www-data, so it can
+; write its logs and the puzzle writer's job files. Replace USER with that
+; Linux user, then:
+;
+;   sudo cp deploy/php-fpm-pool.conf.example /etc/php/8.3/fpm/pool.d/scarsdalemath.conf
+;   sudo systemctl restart php8.3-fpm
+;
+; (8.3 is whichever PHP version is installed: `php -v`.)
+
+[scarsdalemath]
+user = USER
+group = USER
+
+listen = /run/php/scarsdalemath.sock
+; Apache connects to the socket as www-data.
+listen.owner = www-data
+listen.group = www-data
+listen.mode = 0660
+
+pm = ondemand
+pm.max_children = 8
+pm.process_idle_timeout = 60s
+
+php_admin_value[error_log] = /var/log/php-scarsdalemath-error.log
+php_admin_flag[log_errors] = on

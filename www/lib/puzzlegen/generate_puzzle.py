@@ -1,12 +1,21 @@
 #!/usr/bin/env python3
-"""Draft one math puzzle with the Claude CLI (`claude -p`).
+"""Draft one math puzzle with Claude.
 
 Started in the background by PuzzleGenerationManagement (the "Write me a
 puzzle" button). It never touches the database: it reads a briefing file
 written by PHP and writes a result file that PHP imports as a draft puzzle.
 
     python3 generate_puzzle.py --brief job.brief.json --out job.result.json \
-        [--claude /path/to/claude] [--model NAME] [--timeout SECONDS]
+        [--model NAME] [--claude /path/to/claude] [--timeout SECONDS]
+
+Claude is reached in one of two ways:
+
+  - the Claude API, when ANTHROPIC_API_KEY is in the environment. This is what
+    the server uses: nothing to install, just the key. Plain HTTPS with the
+    standard library on purpose, not the `anthropic` package, so the script
+    runs on shared hosting where installing packages is the obstacle.
+  - the Claude CLI (`claude -p`, all tools off), when there is no key and
+    --claude names the command. Handy on a laptop that is already logged in.
 
 Briefing (JSON):
     site_title, author   whose site the draft is for
@@ -21,12 +30,12 @@ Result (JSON), always written, even on failure:
     {"ok": false, "error": "a sentence fit to show the child"}
 
 Steps: write a draft, check its shape (retrying once with the problems
-listed), then have a second, independent `claude -p` call solve the puzzle
-from scratch and compare; if that finds a mistake the draft is revised once.
-Claude runs with no tools, so nothing here can read or change files.
+listed), then have a second, independent call solve the puzzle from scratch
+and compare; if that finds a mistake the draft is revised once. Claude is
+given no tools either way, so nothing here can read or change files.
 
 Standard library only; runs on Python 3.8+. Anything printed goes to the
-job's log file.
+job's log file. The API key is never printed.
 """
 
 import argparse
@@ -37,6 +46,8 @@ import subprocess
 import sys
 import tempfile
 import time
+import urllib.error
+import urllib.request
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 
@@ -44,6 +55,21 @@ SYSTEM_PROMPT = (
     "You write and check math puzzles for children aged nine to eleven. "
     "Follow the instructions in the message exactly and reply with only what it asks for."
 )
+
+# ---- Claude API settings ----
+API_URL = os.environ.get("ANTHROPIC_BASE_URL", "https://api.anthropic.com").rstrip("/") + "/v1/messages"
+API_VERSION = "2026-10-21"
+DEFAULT_API_MODEL = "claude-opus-5-5"
+# Thinking depth. "high" because a wrong answer in a published puzzle is the
+# failure that matters here; "medium" is cheaper and quicker.
+API_EFFORT = "high"
+# Room for the thinking as well as the draft; a draft itself is ~1,500 tokens.
+API_MAX_TOKENS = 16000
+# Models that take the server-side refusal fallback: if a safety classifier
+# declines a request by mistake, the API re-runs it on another model.
+FALLBACK_BETA = "server-side-fallback-2026-07-01"
+FALLBACK_MODELS = {"claude-fable-5-2", "claude-fable-5-1", "claude-opus-5-5", "claude-opus-5", "claude-sonnet-5-5"}
+API_ATTEMPTS = 3
 
 TITLE_LIMITS = (5, 80)
 TEASER_LIMITS = (40, 200)
@@ -92,6 +118,68 @@ def run_claude(claude_bin, model, prompt, timeout):
         log("claude stdout: " + done.stdout.strip()[:2000])
         raise GenerationError("The puzzle writer could not be reached. Please try again in a little while.")
     return done.stdout
+
+
+def run_api(api_key, model, prompt, timeout):
+    """One Messages API call: the prompt goes in as the user message, the reply's text comes back."""
+    model = model or DEFAULT_API_MODEL
+    body = {
+        "model": model,
+        "max_tokens": API_MAX_TOKENS,
+        "system": SYSTEM_PROMPT,
+        "output_config": {"effort": API_EFFORT},
+        "messages": [{"role": "user", "content": prompt}],
+    }
+    headers = {
+        "Content-Type": "application/json",
+        "x-api-key": api_key,
+        "anthropic-version": API_VERSION,
+    }
+    if model in FALLBACK_MODELS:
+        body["fallbacks"] = "default"
+        headers["anthropic-beta"] = FALLBACK_BETA
+    data = json.dumps(body).encode("utf-8")
+
+    for attempt in range(1, API_ATTEMPTS + 1):
+        started = time.time()
+        retry_after = 0.0
+        try:
+            request = urllib.request.Request(API_URL, data=data, headers=headers, method="POST")
+            with urllib.request.urlopen(request, timeout=timeout) as response:
+                message = json.loads(response.read().decode("utf-8"))
+            break
+        except urllib.error.HTTPError as e:
+            detail = e.read().decode("utf-8", "replace")[:1000]
+            log("API returned %d after %.0fs: %s" % (e.code, time.time() - started, detail))
+            if e.code in (401, 403):
+                raise GenerationError("The puzzle writer's API key was not accepted. Please tell an admin.")
+            # Rate limits and server trouble pass; anything else (a bad request) will not.
+            if e.code not in (408, 409, 429) and e.code < 500:
+                raise GenerationError("The puzzle writer could not be reached. Please tell an admin.")
+            try:
+                retry_after = float(e.headers.get("retry-after") or 0)
+            except ValueError:
+                retry_after = 0.0
+        except (urllib.error.URLError, OSError, ValueError) as e:  # no connection, timeout, bad JSON
+            log("API call failed after %.0fs: %r" % (time.time() - started, e))
+        if attempt == API_ATTEMPTS:
+            raise GenerationError("The puzzle writer could not be reached. Please try again in a little while.")
+        time.sleep(min(60.0, max(retry_after, 3.0 * attempt)))
+
+    usage = message.get("usage") or {}
+    log("API %s: stop_reason=%s, %s in / %s out tokens, %.0fs" % (
+        message.get("model"), message.get("stop_reason"),
+        usage.get("input_tokens"), usage.get("output_tokens"), time.time() - started))
+    # Check the stop reason before trusting the content.
+    if message.get("stop_reason") == "refusal":
+        log("refused: %r" % (message.get("stop_details"),))
+        raise GenerationError("The puzzle writer would not write about that. Try asking for something else.")
+    if message.get("stop_reason") == "max_tokens":
+        raise GenerationError("The puzzle writer ran out of room before finishing. Please try again.")
+    text = "".join(b.get("text", "") for b in message.get("content") or [] if b.get("type") == "text")
+    if not text.strip():
+        raise GenerationError("The puzzle writer sent back nothing. Please try again.")
+    return text
 
 
 # ---- reading a draft ------------------------------------------------------
@@ -342,19 +430,26 @@ def write_result(path, result):
 
 
 def main():
-    ap = argparse.ArgumentParser(description="Draft one math puzzle with the Claude CLI.")
+    ap = argparse.ArgumentParser(description="Draft one math puzzle with Claude.")
     ap.add_argument("--brief", required=True)
     ap.add_argument("--out", required=True)
-    ap.add_argument("--claude", default="claude")
+    ap.add_argument("--claude", default="", help="the claude command, used when ANTHROPIC_API_KEY is not set")
     ap.add_argument("--model", default="")
-    ap.add_argument("--timeout", type=int, default=240, help="seconds allowed for each claude call")
+    ap.add_argument("--timeout", type=int, default=300, help="seconds allowed for each call to Claude")
     args = ap.parse_args()
+
+    api_key = os.environ.get("ANTHROPIC_API_KEY", "").strip()
+    if api_key:
+        log("using the Claude API (%s)" % (args.model or DEFAULT_API_MODEL))
+        ask = lambda prompt: run_api(api_key, args.model, prompt, args.timeout)
+    else:
+        log("using the Claude CLI (%s)" % (args.claude or "claude"))
+        ask = lambda prompt: run_claude(args.claude or "claude", args.model, prompt, args.timeout)
 
     try:
         with open(args.brief, encoding="utf-8") as f:
             brief = json.load(f)
-        puzzle, checked, notes = generate(
-            brief, lambda prompt: run_claude(args.claude, args.model, prompt, args.timeout))
+        puzzle, checked, notes = generate(brief, ask)
         result = {"ok": True, "puzzle": puzzle, "checked": checked, "check_notes": notes}
     except GenerationError as e:
         log("failed: %s" % e)

@@ -1,30 +1,66 @@
-# Apache vhost for Math Puzzles on a SELF-MANAGED server (root access). A
-# panel-managed host (DreamHost) does not use this file: see docs/deployment.md.
-# One DocumentRoot serves every hostname; PHP looks at the hostname and path
-# (SiteResolver) to decide whether to show the main site or a child's site.
+# NOT USED by the current deployment, which is DreamHost's panel-managed
+# hosting plus a Cloudflare Worker (docs/deployment.md). This is the starting
+# point for moving to a self-managed server instead (Debian/Ubuntu paths),
+# where Apache can serve the wildcard itself and no Worker is needed. One
+# DocumentRoot serves the main host and every child's subdomain; PHP looks at
+# the hostname and path (SiteResolver) to decide what to show.
 #
-# 1. Copy to /etc/apache2/sites-available/mathpuzzles.conf, adjust paths.
-# 2. sudo a2enmod rewrite; sudo a2ensite mathpuzzles; sudo systemctl reload apache2
-# 3. Point DNS A records for the hostnames at this server.
-# 4. sudo certbot --apache -d scarsdalemath.com -d puzzles.example.org
-#    (certbot writes the :443 vhost and the http->https redirect for you.)
-# 5. When a child's custom domain is added: add it to ServerAlias, re-run
-#    certbot with the extra -d, and set the domain in Admin -> Sites.
+#   sudo cp deploy/apache-vhost.conf.example /etc/apache2/sites-available/scarsdalemath.conf
+#   sudo a2enmod rewrite ssl proxy_fcgi setenvif headers
+#   sudo a2ensite scarsdalemath && sudo apachectl configtest && sudo systemctl reload apache2
+#
+# PHP runs through its own PHP-FPM pool (deploy/php-fpm-pool.conf.example) as
+# the user who owns the files, so the app can write its logs and job files.
+# The certificate is a Let's Encrypt wildcard (certbot's Cloudflare DNS
+# challenge), which is what lets *.scarsdalemath.com be served here directly.
 
 <VirtualHost *:80>
     ServerName scarsdalemath.com
-    # *.scarsdalemath.com serves every child's subdomain directly (no Worker
-    # needed here; get the wildcard certificate with certbot's DNS challenge).
-    ServerAlias *.scarsdalemath.com puzzles.example.org
+    ServerAlias *.scarsdalemath.com
+    # Keep the visitor's hostname: eve.scarsdalemath.com stays eve.
+    RewriteEngine On
+    RewriteRule ^ https://%{HTTP_HOST}%{REQUEST_URI} [R=301,L]
+</VirtualHost>
 
-    DocumentRoot /home/USER/scarsdalemath.com
+<VirtualHost *:443>
+    ServerName scarsdalemath.com
+    ServerAlias *.scarsdalemath.com
 
-    <Directory /home/USER/scarsdalemath.com>
+    DocumentRoot /var/www/scarsdalemath.com
+
+    <Directory /var/www/scarsdalemath.com>
         Options -Indexes +FollowSymLinks
         AllowOverride All
         Require all granted
     </Directory>
 
-    ErrorLog ${APACHE_LOG_DIR}/mathpuzzles-error.log
-    CustomLog ${APACHE_LOG_DIR}/mathpuzzles-access.log combined
+    <FilesMatch "\.php$">
+        SetHandler "proxy:unix:/run/php/scarsdalemath.sock|fcgi://localhost"
+    </FilesMatch>
+
+    SSLEngine on
+    SSLCertificateFile    /etc/letsencrypt/live/scarsdalemath.com/fullchain.pem
+    SSLCertificateKeyFile /etc/letsencrypt/live/scarsdalemath.com/privkey.pem
+
+    ErrorLog ${APACHE_LOG_DIR}/scarsdalemath-error.log
+    CustomLog ${APACHE_LOG_DIR}/scarsdalemath-access.log combined
 </VirtualHost>
+
+# ---- A child's custom domain (optional; one block per domain) ----
+# Add the :80 block, reload Apache, then run
+#   sudo certbot --apache -d puzzles.example.org
+# which gets the certificate and writes the :443 block for you. Then set the
+# domain in Admin -> Sites -> Settings -> Routing.
+#
+# <VirtualHost *:80>
+#     ServerName puzzles.example.org
+#     DocumentRoot /var/www/scarsdalemath.com
+#     <Directory /var/www/scarsdalemath.com>
+#         Options -Indexes +FollowSymLinks
+#         AllowOverride All
+#         Require all granted
+#     </Directory>
+#     <FilesMatch "\.php$">
+#         SetHandler "proxy:unix:/run/php/scarsdalemath.sock|fcgi://localhost"
+#     </FilesMatch>
+# </VirtualHost>

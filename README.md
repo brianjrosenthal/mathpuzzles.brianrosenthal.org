@@ -26,10 +26,11 @@ No framework and no build step. The app is modelled on kidsthatteach.org
 - **Editing in place.** The signed-in owner sees a dark bar on their own site
   with New puzzle / Edit / Publish / Delete for the page they are on.
 - **Write me a puzzle.** A button on My Puzzles asks Claude for a draft: PHP
-  starts `www/lib/puzzlegen/generate_puzzle.py` in the background, which runs
-  `claude -p` to write a puzzle and again to check its answer, and the result
-  is saved as a draft for the child to solve, edit and publish. Off unless
-  `CLAUDE_BIN` is set in `config.local.php`.
+  starts `www/lib/puzzlegen/generate_puzzle.py` in the background, which calls
+  the Claude API once to write a puzzle and again to check its answer, and the
+  result is saved as a draft for the child to solve, edit and publish. Off
+  unless `ANTHROPIC_API_KEY` is set in `config.local.php` (or, on a laptop,
+  `CLAUDE_BIN`, which uses the logged-in `claude` command instead).
 - **Subdomains.** Every site is also `{name}.scarsdalemath.com`, through a
   Cloudflare Worker (`deploy/cloudflare-worker/`). `SITE_SUBDOMAINS` in
   `config.local.php` decides whether the app's links use them.
@@ -54,7 +55,8 @@ with the password `mathpuzzles`, and change it (profile menu → Change
 Password). Eve's account has no email yet: open Admin → Users → Eve, enter
 her email, save, then click *Re-send Account Activation*.
 
-For the puzzle writer locally, set `CLAUDE_BIN` to the output of `which claude`.
+For the puzzle writer locally, set `ANTHROPIC_API_KEY`, or leave it empty and
+set `CLAUDE_BIN` to the output of `which claude`.
 
 To see a site as its custom domain would serve it, set the domain in Site
 settings and send that hostname: `curl -H 'Host: puzzles.example.org' localhost:8080/`.
@@ -82,5 +84,7 @@ run; the real database is never touched.
 - `www/lib/puzzlegen/` — the puzzle writer: `generate_puzzle.py` and the
   instructions it gives Claude (`prompt.md`). `lib/PuzzleGenerationManagement.php`
   runs it as a background job.
-- `deploy/cloudflare-worker/` — the Worker that serves the subdomains.
+- `deploy/` — the deploy script and `cloudflare-worker/`, the Worker that
+  serves the subdomains. (The Apache vhost and PHP-FPM pool examples are an
+  unused alternative for a self-managed server.)
 - `docs/deployment.md` — DreamHost, Cloudflare, the puzzle writer and custom domains.

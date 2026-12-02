@@ -17,16 +17,17 @@ require_once __DIR__ . '/PuzzleManagement.php';
  * last, so it runs as a background job:
  *
  *   start()    records the job, writes a briefing file and launches
- *              lib/puzzlegen/generate_puzzle.py, which calls `claude -p`;
+ *              lib/puzzlegen/generate_puzzle.py, which calls Claude;
  *   refresh()  is polled by the waiting page; once the script has written its
  *              result file the puzzle is imported as a draft (or the job is
  *              marked failed) and the files are removed.
  *
  * The Python script never touches the database. Job files live in
  * PUZZLEGEN_WORK_DIR (default logs/puzzlegen/, which the web server refuses to
- * serve). Configuration is in config.local.php: CLAUDE_BIN (empty = the
- * feature is off), PYTHON_BIN, PUZZLEGEN_MODEL, PUZZLEGEN_ENV,
- * PUZZLEGEN_DAILY_LIMIT.
+ * serve). Configuration is in config.local.php: ANTHROPIC_API_KEY (the script
+ * then calls the Claude API) or, without a key, CLAUDE_BIN (it runs the Claude
+ * CLI instead); with neither the feature is off. Also PYTHON_BIN,
+ * PUZZLEGEN_MODEL, PUZZLEGEN_ENV and PUZZLEGEN_DAILY_LIMIT.
  */
 final class PuzzleGenerationManagement {
 
@@ -64,9 +65,11 @@ final class PuzzleGenerationManagement {
         return defined($name) ? constant($name) : $default;
     }
 
-    /** True when the server is set up to write puzzles (CLAUDE_BIN is configured). */
+    /** True when the server is set up to write puzzles: an API key, or the claude command. */
     public static function isEnabled(): bool {
-        return self::$launcherForTesting !== null || trim((string)self::config('CLAUDE_BIN', '')) !== '';
+        return self::$launcherForTesting !== null
+            || trim((string)self::config('ANTHROPIC_API_KEY', '')) !== ''
+            || trim((string)self::config('CLAUDE_BIN', '')) !== '';
     }
 
     public static function dailyLimit(): int {
@@ -327,7 +330,7 @@ final class PuzzleGenerationManagement {
 
     // ---- launching the script ---------------------------------------------------
 
-    /** The environment the script (and so `claude`) runs with. */
+    /** The environment the script (and the claude command, when that is used) runs with. */
     private static function childEnvironment(string $claudeBin): array {
         // A web server's environment is often nearly empty; claude needs to know
         // whose it is (HOME and USER) to find its login.
@@ -343,6 +346,11 @@ final class PuzzleGenerationManagement {
         foreach ((array)self::config('PUZZLEGEN_ENV', []) as $name => $value) {
             $env[(string)$name] = (string)$value;
         }
+        // In the environment, not on the command line, where `ps` would show it.
+        $apiKey = trim((string)self::config('ANTHROPIC_API_KEY', ''));
+        if ($apiKey !== '') {
+            $env['ANTHROPIC_API_KEY'] = $apiKey;
+        }
         return $env;
     }
 
@@ -354,7 +362,11 @@ final class PuzzleGenerationManagement {
         }
         $claude = trim((string)self::config('CLAUDE_BIN', ''));
         $python = trim((string)self::config('PYTHON_BIN', '')) ?: 'python3';
-        $args = [$python, __DIR__ . '/puzzlegen/generate_puzzle.py', '--brief', $job['brief'], '--out', $job['result'], '--claude', $claude];
+        $args = [$python, __DIR__ . '/puzzlegen/generate_puzzle.py', '--brief', $job['brief'], '--out', $job['result']];
+        if ($claude !== '') {
+            $args[] = '--claude';
+            $args[] = $claude;
+        }
         if ($job['model'] !== '') {
             $args[] = '--model';
             $args[] = $job['model'];

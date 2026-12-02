@@ -1,9 +1,9 @@
 # Deploying Math Puzzles (scarsdalemath.com)
 
-One directory and one MySQL database on DreamHost serve the main site and
-every child's site, with Cloudflare in front for the subdomains. PHP tells the
-sites apart by hostname and path (`www/lib/SiteResolver.php`, using
-`request_host()` in `www/config.php`).
+One directory and one MySQL database on DreamHost's panel-managed hosting
+serve the main site and every child's site, with Cloudflare in front for the
+subdomains. PHP tells the sites apart by hostname and path
+(`www/lib/SiteResolver.php`, using `request_host()` in `www/config.php`).
 
 | Address | What it shows | Who serves it |
 |---|---|---|
@@ -49,8 +49,8 @@ The domain is registered with Cloudflare, so its DNS is already there
 
 ## 3. Files, config and first sign-in
 
-1. **Files.** On the server, check the repository out somewhere outside the
-   web directory and deploy from it:
+1. **Files.** In a shell on the server, check the repository out next to the
+   web directory (not into it: only `www/` belongs there) and deploy from it:
 
    ```bash
    git clone https://github.com/brianjrosenthal/scarsdalemath.com.git ~/scarsdalemath-src
@@ -59,19 +59,18 @@ The domain is registered with Cloudflare, so its DNS is already there
    bash deploy/deploy.sh
    ```
 
-   It copies `www/` into the web directory and never overwrites
-   `config.local.php`, the logs or job files. Do not clone straight into the
-   web directory: only `www/` belongs there. (The same script deploys from
-   your own computer if you set `REMOTE` in it.)
-2. **Schema and Eve's puzzles**, from your laptop or the server:
+   The script copies `www/` into the web directory and never overwrites
+   `config.local.php`, the logs or the puzzle writer's job files. (The same
+   script deploys from your own computer if you set `REMOTE` in it.)
+2. **Schema and Eve's puzzles**, from the checkout:
 
    ```bash
    mysql -h MYSQL_HOST -u USER -p DATABASE < www/schema.sql
    mysql -h MYSQL_HOST -u USER -p DATABASE < deploy/seed-eve.sql
    ```
 
-3. **Config.** On the server, copy `config.local.php.example` to
-   `config.local.php` in the web directory and fill in:
+3. **Config.** Copy `config.local.php.example` to `config.local.php` in the
+   web directory (`chmod 600` it) and fill in:
    - `DB_*` — the database from step 1.
    - `MAIN_HOST = 'scarsdalemath.com'`.
    - `SUBDOMAIN_PROXY_KEY` — a long random string
@@ -80,8 +79,7 @@ The domain is registered with Cloudflare, so its DNS is already there
    - `SMTP_*` — needed for the activation and password-reset emails.
    - `REMEMBER_TOKEN_KEY` — another long random string.
    - `SUPER_PASSWORD` — leave `''`.
-   - `CLAUDE_BIN` and the other puzzle-writer settings — see step 6; leave
-     `CLAUDE_BIN` empty until then.
+   - `ANTHROPIC_API_KEY` — see step 6; leave empty until then.
 4. **Sign in** at `https://scarsdalemath.com/login.php` with the seeded admin
    account (the one `www/schema.sql` creates; password `mathpuzzles`) and
    change the password straight away (profile menu → Change Password). Check
@@ -126,43 +124,48 @@ sees the owner bar on their own subdomain.
 ## 6. The puzzle writer ("Write me a puzzle")
 
 The button starts `lib/puzzlegen/generate_puzzle.py` in the background. It
-calls the Claude CLI (`claude -p`, with all tools switched off) to draft a
-puzzle, has a second call solve it from scratch to check the answer, and the
-result is saved as a **draft** on the child's site. Nothing is published
-without the child pressing Publish.
+calls the Claude API to draft a puzzle, calls it again to solve the puzzle
+from scratch and check the answer, and the result is saved as a **draft** on
+the child's site. Nothing is published without the child pressing Publish.
+Claude is given no tools, so it can only return text.
 
-On the server, in a shell as the site's user:
+Nothing has to be installed: the script uses only Python's standard library
+(`python3 --version` on the server must be 3.8 or newer).
 
-1. **Install the CLI**: `curl -fsSL https://claude.ai/install.sh | bash`, then
-   `which claude` (usually `~/.local/bin/claude`). `python3 --version` must be
-   3.8 or newer.
-2. **Give it a login** it can use unattended, one of:
-   - an API key from console.anthropic.com (billed per use), or
-   - `claude setup-token` on your own computer, which prints a long-lived
-     token for your Claude subscription.
-3. **Config**, in `config.local.php`:
+1. **API key.** console.anthropic.com → API keys → Create key. The account
+   needs credit (Billing). Setting a monthly spend limit there is a sensible
+   backstop.
+2. **Config**, in `config.local.php`:
 
    ```php
-   define('CLAUDE_BIN', '/home/USER/.local/bin/claude');
+   define('ANTHROPIC_API_KEY', 'sk-ant-...');
+   define('PUZZLEGEN_MODEL', '');         // '' = claude-opus-5-5
    define('PYTHON_BIN', 'python3');
-   define('PUZZLEGEN_MODEL', '');            // '' = the CLI's default
-   define('PUZZLEGEN_ENV', ['ANTHROPIC_API_KEY' => 'sk-ant-...']);
-   // or:               ['CLAUDE_CODE_OAUTH_TOKEN' => '...']
-   define('PUZZLEGEN_DAILY_LIMIT', 10);      // per site, per 24 hours
+   define('PUZZLEGEN_DAILY_LIMIT', 10);   // per site, per 24 hours
    ```
 
-4. **Try it**: My Puzzles → *Write me a puzzle*. A draft should open in the
+3. **Try it**: My Puzzles → *Write me a puzzle*. A draft should open in the
    editor within a minute or two.
 
-When it fails, the page says so in a sentence and the details are in
+**Cost.** One puzzle is two calls (three or four when a draft has to be
+redone), each a few thousand tokens. On the default model that is somewhere
+around 10 to 30 cents a puzzle; `PUZZLEGEN_MODEL = 'claude-sonnet-5-5'` is
+about half that. Each job's log line records the tokens used, and the
+Console's usage page shows the spend. The daily limit caps a site at 10
+requests a day.
+
+**When it fails**, the page says so in a sentence, and the details are in
 `logs/puzzlegen/job-N.log` in the web directory (and in Admin → Activity Log
-as `puzzle_generation.fail`). The same command can be run by hand:
+as `puzzle_generation.fail`):
 
-```bash
-echo 'Reply with: pong' | ANTHROPIC_API_KEY=... ~/.local/bin/claude -p --tools ""
-```
+- *"could not be started"* — PHP could not run Python in the background.
+  Check `PYTHON_BIN`, and that `python3 lib/puzzlegen/generate_puzzle.py --help`
+  works in a shell in the web directory.
+- *"API key was not accepted"* — the key is wrong or revoked.
+- *"could not be reached"* — the log has the API's reply (out of credit, a
+  model name that does not exist, the service being busy).
 
-Leaving `CLAUDE_BIN` empty hides the button.
+Leaving `ANTHROPIC_API_KEY` empty hides the button.
 
 ## 7. Adding a child
 
@@ -187,13 +190,12 @@ of the custom domain is treated as the same site. Sign-in cookies are not
 shared with a custom domain, so a child who works there signs in there (the
 *Log in* link in their site's footer).
 
-On a self-managed Apache server the equivalent of step 1 is a `ServerAlias`:
-see `deploy/apache-vhost.conf.example`.
-
 ## 9. Later releases
 
-`git pull && bash deploy/deploy.sh` in the checkout on the server, then apply any new migrations from Admin →
-Migrations or with `bash db_migrations/migrate.sh` in the web directory.
+```bash
+cd ~/scarsdalemath-src && git pull && bash deploy/deploy.sh
+bash ~/scarsdalemath.com/db_migrations/migrate.sh    # or Admin → Migrations
+```
 
 ## 10. Smoke test
 
@@ -207,9 +209,16 @@ Migrations or with `bash db_migrations/migrate.sh` in the web directory.
 - Save a draft: it is a 404 for a signed-out visitor until published.
 - *Write me a puzzle* produces a draft.
 
+## A self-managed server instead
+
+With root access Apache can serve `*.scarsdalemath.com` itself (a wildcard
+Let's Encrypt certificate through certbot's Cloudflare DNS challenge), so the
+Worker and `SUBDOMAIN_PROXY_KEY` are not needed. `deploy/apache-vhost.conf.example`
+and `deploy/php-fpm-pool.conf.example` are the starting point.
+
 ## The old address
 
 `mathpuzzles.brianrosenthal.org` still points at the retired static site on
-GitHub Pages. Remove the custom domain under that repository's Settings →
+GitHub Pages. Remove the custom domain under the repository's Settings →
 Pages (and the DNS record) when you no longer want it shown. Old puzzle
 links are not redirected.

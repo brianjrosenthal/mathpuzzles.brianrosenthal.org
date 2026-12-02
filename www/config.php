@@ -8,8 +8,9 @@ require_once __DIR__ . '/lib/UserContext.php';
 // Subdomain sites ({slug}.scarsdalemath.com) reach this server through a
 // Cloudflare Worker (deploy/cloudflare-worker/) that fetches the main host and
 // passes the visitor's hostname in X-Forwarded-Host together with a shared
-// secret (SUBDOMAIN_PROXY_KEY); the header is trusted only when the secret
-// matches.
+// secret (SUBDOMAIN_PROXY_KEY); the header is trusted only when the secret is
+// configured and matches. (A server that answers for the wildcard itself
+// needs no Worker: the Host header is then already the subdomain.)
 function request_host(): string {
     static $host = null;
     if ($host !== null) {

@@ -22,7 +22,8 @@ define('MAIN_HOST', 'scarsdalemath.com');
 // Worker (deploy/cloudflare-worker/) that fetches https://MAIN_HOST and passes
 // the visitor's hostname in an X-Forwarded-Host header. That header is trusted
 // only when the request also carries X-Site-Proxy-Key equal to this value.
-// Set the same value as the Worker's PROXY_KEY secret; '' ignores the header.
+// Set the same value as the Worker's PROXY_KEY secret. Leave '' only on a
+// server that answers for *.MAIN_HOST itself (the header is then ignored).
 define('SUBDOMAIN_PROXY_KEY', '');
 
 // Whether the app's own links (the directory, "View site", canonical
@@ -51,23 +52,23 @@ define('REMEMBER_TOKEN_KEY', '');
 
 // ---- "Write me a puzzle" (lib/PuzzleGenerationManagement.php) ----
 // The button runs lib/puzzlegen/generate_puzzle.py in the background, which
-// calls the Claude CLI (`claude -p`) to draft a puzzle and saves it as a draft.
+// asks Claude for a draft puzzle, has it checked, and saves it as a draft.
 //
-// Full path to the claude command (`which claude` in a shell on the server).
-// Empty = the feature is off and the button is hidden.
-define('CLAUDE_BIN', '');
-// Python 3.8 or newer.
-define('PYTHON_BIN', 'python3');
-// Model to write with, as `claude --model` takes it (e.g. 'opus', 'sonnet' or
-// a full model id). Empty = the CLI's default.
+// An API key from console.anthropic.com (API keys -> Create key). The script
+// calls the Claude API with it; usage is billed to that account, a few cents
+// to a few tens of cents per puzzle depending on the model. Empty (and no
+// CLAUDE_BIN below) = the feature is off and the button is hidden.
+define('ANTHROPIC_API_KEY', '');
+// Model to write with. '' = Claude Opus 5.5 ('claude-opus-5-5'). Cheaper:
+// 'claude-sonnet-5-5' (about half the price) or 'claude-haiku-5-5'.
 define('PUZZLEGEN_MODEL', '');
-// Extra environment for the claude command: how it signs in on a server.
-// Either an API key from console.anthropic.com (billed per use):
-//   ['ANTHROPIC_API_KEY' => 'sk-ant-...']
-// or a long-lived token for your Claude subscription, made with
-// `claude setup-token` on your own computer:
-//   ['CLAUDE_CODE_OAUTH_TOKEN' => '...']
-// Empty = whatever login the server's user already has (fine on a laptop).
-define('PUZZLEGEN_ENV', []);
+// Python 3.8 or newer. Only the standard library is used.
+define('PYTHON_BIN', 'python3');
 // Most puzzles one site may ask for in 24 hours.
 define('PUZZLEGEN_DAILY_LIMIT', 10);
+// Alternative to an API key, for a laptop that is logged in to Claude Code:
+// the full path of the claude command (`which claude`). Used only when
+// ANTHROPIC_API_KEY is empty. PUZZLEGEN_MODEL then takes what `claude --model`
+// takes, and PUZZLEGEN_ENV adds environment variables for that command.
+define('CLAUDE_BIN', '');
+define('PUZZLEGEN_ENV', []);

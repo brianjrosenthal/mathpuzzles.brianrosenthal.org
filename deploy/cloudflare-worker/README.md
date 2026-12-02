@@ -14,3 +14,4 @@ Setup is steps 2 and 4 of `docs/deployment.md`. In short:
 - Worker variable `ORIGIN_HOST` = `scarsdalemath.com`, secret `PROXY_KEY` =
   `SUBDOMAIN_PROXY_KEY`.
 - Route `*.scarsdalemath.com/*`.
+- `SUBDOMAIN_PROXY_KEY` in `config.local.php` set to the same secret.
