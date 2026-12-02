@@ -127,6 +127,25 @@ final class SitePages {
         ];
     }
 
+    /**
+     * What a site with no published puzzle says. Nothing is being written
+     * behind the scenes, so it does not pretend one is coming: the owner is
+     * shown how to make the first one, everyone else that there are none yet.
+     */
+    private static function noPuzzlesYetHtml(array $view, string $here): string {
+        $userId = (int)$view['site']['user_id'];
+        $mine = $userId === (int)(current_user()['id'] ?? -1);
+        if (!$view['can_edit']) {
+            return '<p class="empty">No puzzles here yet. Come back soon.</p>';
+        }
+        $html = '<p>' . ($mine ? 'You have not posted a puzzle yet.' : 'There are no puzzles on this site yet.') . ' Start one:</p><p class="first-puzzle-actions">';
+        if (PuzzleGenerationManagement::isEnabled()) {
+            $html .= '<a class="big-button" href="/manage/?user_id=' . $userId . '#write-me-a-puzzle">✦ Write me a puzzle</a>';
+        }
+        $html .= '<a class="big-button plain" href="/manage/puzzle_add.php?user_id=' . $userId . '&amp;next=' . self::h(urlencode($here)) . '">Write my own</a></p>';
+        return $html;
+    }
+
     private static function newPuzzleAction(array $view, string $here): array {
         return ['label' => '+ New puzzle', 'url' => '/manage/puzzle_add.php?user_id=' . (int)$view['site']['user_id'] . '&next=' . urlencode($here)];
     }
@@ -154,7 +173,7 @@ final class SitePages {
             if (trim((string)$site['tagline']) !== '') {
                 echo '<p class="tagline">' . self::h($site['tagline']) . '</p>';
             }
-            echo '<p>The first puzzle is on its way. Bring a pencil and a scrap of paper.</p>';
+            echo self::noPuzzlesYetHtml($view, $here);
         } else {
             echo SiteUI::puzzleArticleHtml($published[0], self::answering($view, $published[0]));
         }
@@ -188,7 +207,7 @@ final class SitePages {
         echo '<h1>All puzzles</h1>';
         $puzzles = PuzzleManagement::listForUser((int)$view['site']['user_id'], $view['can_edit']);
         if ($puzzles === []) {
-            echo '<p class="empty">The first puzzle is on its way.</p>';
+            echo self::noPuzzlesYetHtml($view, $here);
         }
         foreach (PuzzleManagement::groupByTopic($puzzles) as $topic => $group) {
             echo '<section><h2 class="topic-heading">' . self::h($topic === '' ? 'More puzzles' : $topic) . '</h2>'

@@ -401,7 +401,7 @@ final class SiteUI {
                 echo '<li class="site-card">' . Avatars::svg((string)($s['avatar'] ?? ''), 64, $by)
                    . '<p><a class="site-name" href="' . self::h(SiteResolver::publicHomeUrl($s)) . '">' . self::h($s['title']) . '</a><br>'
                    . '<span class="site-by">' . ($by !== '' ? 'by ' . self::h($by) . ' · ' : '')
-                   . ($count > 0 ? self::countLabel($count, 'puzzle') : 'first puzzle coming soon')
+                   . ($count > 0 ? self::countLabel($count, 'puzzle') : 'no puzzles yet')
                    . ($trophies > 0 ? ' · ' . self::countLabel($trophies, 'trophy') : '') . '</span>'
                    . (trim((string)$s['tagline']) !== '' ? '<br>' . self::h($s['tagline']) : '')
                    . '</p></li>';
