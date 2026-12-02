@@ -68,7 +68,7 @@ header_html('Site settings');
 
     <label class="inline">
       <input type="checkbox" name="is_public" value="1" <?= !empty($form['is_public']) ? 'checked' : '' ?>>
-      Site is public <span class="hint">(unchecked: only you and admins can see it)</span>
+      Show my site to others <span class="hint">(everyone who can sign in here; unchecked: only you and admins can see it)</span>
     </label>
 
     <?php if ($isAdmin): ?>

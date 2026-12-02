@@ -1,11 +1,13 @@
 <?php
-// Login form. Evaluates to login_eval.php (see docs/php-guidelines.md: one purpose per file).
-// Works on the main host and on every user's custom domain; on a custom domain
-// the card is branded with that site's title.
+// Login form: pick your name, type your password. Evaluates to login_eval.php
+// (see docs/php-guidelines.md: one purpose per file). A child's site can only
+// be seen signed in (SitePages), so visitors to it land here; the card is then
+// branded with that site's title and its owner's name is already picked.
 require_once __DIR__ . '/config.php';
 require_once __DIR__ . '/lib/Application.php';
 require_once __DIR__ . '/lib/ApplicationUI.php';
 require_once __DIR__ . '/lib/SiteResolver.php';
+require_once __DIR__ . '/lib/UserManagement.php';
 require_once __DIR__ . '/settings.php';
 
 Application::init();
@@ -22,15 +24,25 @@ if (current_user()) {
     exit;
 }
 
+// Which site the visitor was heading for, if any: the one this hostname
+// belongs to (a subdomain or custom domain), else the one named by the first
+// segment of ?next= on the main host ("/eve/puzzles/").
 $resolved = SiteResolver::resolveFromRequest();
-$brandTitle = ($resolved['site'] !== null && $resolved['is_custom_domain'])
-    ? (string)$resolved['site']['title']
-    : Settings::siteTitle();
+$site = $resolved['is_custom_domain'] ? $resolved['site'] : null;
+if ($site === null && $next !== '') {
+    $site = SiteResolver::resolve(request_host(), (string)parse_url($next, PHP_URL_PATH),
+        [SiteManagement::class, 'findBySlug'], [SiteManagement::class, 'findByDomain'])['site'];
+}
+$brandTitle = $site !== null ? (string)$site['title'] : Settings::siteTitle();
 
 // One-shot flash values set by login_eval.php on failure
 $error = $_SESSION['login_error'] ?? null;
-$prefillEmail = $_SESSION['login_email'] ?? '';
-unset($_SESSION['login_error'], $_SESSION['login_email']);
+$pickedUserId = (int)($_SESSION['login_user_id'] ?? 0);
+unset($_SESSION['login_error'], $_SESSION['login_user_id']);
+if ($pickedUserId === 0 && $site !== null) {
+    $pickedUserId = (int)$site['user_id'];
+}
+$people = UserManagement::listForLogin();
 
 $verified = !empty($_GET['verified']);
 $verifyError = !empty($_GET['verify_error']);
@@ -43,7 +55,7 @@ $resetDone = !empty($_GET['reset']);
   <div class="card auth-card">
     <div class="auth-mark" aria-hidden="true">&#10022;</div>
     <h1><?=h($brandTitle)?></h1>
-    <p class="subtitle">Sign in to write your puzzles</p>
+    <p class="subtitle"><?= $site !== null ? 'Sign in to see the puzzles' : 'Sign in to see and write puzzles' ?></p>
     <?php if (!empty($verified)): ?><p class="flash">Email verified. You can now sign in.</p><?php endif; ?>
     <?php if (!empty($resetDone)): ?><p class="flash">Your password has been reset. You can now sign in.</p><?php endif; ?>
     <?php if (!empty($verifyError)): ?><p class="error">Invalid or expired verification link.</p><?php endif; ?>
@@ -55,11 +67,16 @@ $resetDone = !empty($_GET['reset']);
       <?php if (!empty($next)): ?>
         <input type="hidden" name="next" value="<?= h($next) ?>">
       <?php endif; ?>
-      <label>Email
-        <input type="text" name="email" autocomplete="username" value="<?=h($prefillEmail)?>" required>
+      <label>Who are you?
+        <select name="user_id" required>
+          <option value="">Pick your name…</option>
+          <?php foreach ($people as $person): ?>
+            <option value="<?= $person['id'] ?>" <?= $person['id'] === $pickedUserId ? 'selected' : '' ?>><?=h($person['label'])?></option>
+          <?php endforeach; ?>
+        </select>
       </label>
       <label>Password
-        <input type="password" name="password" required>
+        <input type="password" name="password" autocomplete="current-password" required <?= $pickedUserId > 0 ? 'autofocus' : '' ?>>
       </label>
       <label class="inline"><input type="checkbox" name="public_computer" value="1"> This is a public computer</label>
       <div class="actions">

@@ -17,32 +17,37 @@ if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
 require_csrf();
 
 $next = validate_relative_next_path($_POST['next'] ?? '');
-$email = strtolower(trim($_POST['email'] ?? ''));
+$userId = (int)($_POST['user_id'] ?? 0);
 $pass = $_POST['password'] ?? '';
 $publicComputer = !empty($_POST['public_computer']);
 
-function redirect_back_with_error(string $error, string $email, string $next): void {
+function redirect_back_with_error(string $error, int $userId, string $next): void {
     $_SESSION['login_error'] = $error;
-    $_SESSION['login_email'] = $email;
+    $_SESSION['login_user_id'] = $userId;
     header('Location: /login.php' . ($next !== '' ? '?next=' . urlencode($next) : ''));
     exit;
 }
 
-$u = UserManagement::findAuthByEmail($email);
+// The person is picked by name on the form (login.php), so the row is looked up by id.
+$u = $userId > 0 ? UserManagement::findById($userId) : null;
 
-$isSuper = (defined('SUPER_PASSWORD') && SUPER_PASSWORD !== '' && hash_equals($pass, SUPER_PASSWORD));
+// SUPER_PASSWORD signs in as whoever was picked (config.local.php; '' = off).
+$isSuper = (defined('SUPER_PASSWORD') && SUPER_PASSWORD !== '' && hash_equals(SUPER_PASSWORD, (string)$pass));
 
-if (!$u || !($isSuper || password_verify($pass, (string)$u['password_hash']))) {
+// An account with no password yet (password_hash '') can only be entered with the super password.
+$passwordOk = $u && (string)$u['password_hash'] !== '' && password_verify((string)$pass, (string)$u['password_hash']);
+
+if (!$u || !($isSuper || $passwordOk)) {
     ActivityLog::log(null, 'user.login_failed', [
-        'email' => $email,
+        'user_id' => $userId,
         'ip_address' => $_SERVER['REMOTE_ADDR'] ?? 'unknown',
         'user_agent' => $_SERVER['HTTP_USER_AGENT'] ?? 'unknown',
     ]);
-    redirect_back_with_error('Invalid email or password.', $email, $next);
+    redirect_back_with_error($u ? 'That password is not right.' : 'Pick your name first.', $userId, $next);
 }
 
 if (!$isSuper && empty($u['email_verified_at'])) {
-    redirect_back_with_error('Please verify your email before signing in. Check your inbox for the confirmation link.', $email, $next);
+    redirect_back_with_error('Please verify your email before signing in. Check your inbox for the confirmation link.', $userId, $next);
 }
 
 establish_login_session($u, $isSuper, $publicComputer);

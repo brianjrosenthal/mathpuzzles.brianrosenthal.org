@@ -63,6 +63,26 @@ class UserManagement {
     }
 
     // Find user by ID
+    /**
+     * Everyone who can be picked on the login form, by first name. Two people
+     * with the same first name get their last initial added ("Eve R.").
+     * @return array<int,array{id:int,label:string}>
+     */
+    public static function listForLogin(): array {
+        $rows = self::pdo()->query('SELECT id, first_name, last_name FROM users ORDER BY first_name, last_name, id')->fetchAll();
+        $counts = array_count_values(array_map(static fn(array $r): string => mb_strtolower(trim((string)$r['first_name'])), $rows));
+        $people = [];
+        foreach ($rows as $r) {
+            $first = trim((string)$r['first_name']);
+            $label = $first;
+            if ($counts[mb_strtolower($first)] > 1 && trim((string)$r['last_name']) !== '') {
+                $label .= ' ' . mb_strtoupper(mb_substr(trim((string)$r['last_name']), 0, 1)) . '.';
+            }
+            $people[] = ['id' => (int)$r['id'], 'label' => $label];
+        }
+        return $people;
+    }
+
     public static function findById(int $id): ?array {
         $st = self::pdo()->prepare('SELECT * FROM users WHERE id=? LIMIT 1');
         $st->execute([$id]);

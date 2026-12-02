@@ -17,8 +17,8 @@ require_once __DIR__ . '/PuzzleGenerationManagement.php';
  * resolved it renders the main host's pages instead: the directory of sites
  * at /, a 404 anywhere else. Called by public_site.php and index.php.
  *
- * Visibility: drafts are invisible to the public. The owner (or an admin)
- * sees them with a Draft badge, plus an owner bar whose actions are specific
+ * Visibility: a site's pages (the feed included) need a signed-in user, any
+ * user. Drafts are shown only to the owner (or an admin), with a Draft badge, plus an owner bar whose actions are specific
  * to the page being viewed.
  */
 final class SitePages {
@@ -38,8 +38,14 @@ final class SitePages {
             return;
         }
 
-        // current_user() first: it may sign the visitor in from the remember cookie.
-        current_user();
+        // A child's site is only for people with an account: everyone else is
+        // sent to sign in and comes back to the page they asked for. (The
+        // directory on the main host stays open.) current_user() may sign the
+        // visitor in from the remember cookie.
+        if (!current_user()) {
+            header('Location: /login.php?next=' . urlencode((string)($_SERVER['REQUEST_URI'] ?? '/')));
+            return;
+        }
         $ctx = UserContext::getLoggedInUserContext();
         $canEdit = ContentAccess::canEdit($ctx, (int)$site['user_id']);
 
