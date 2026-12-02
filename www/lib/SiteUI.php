@@ -232,7 +232,7 @@ final class SiteUI {
      *
      * @param ?array $answering null = no answer box (nobody signed in, or the
      *        puzzle has no answer to check); otherwise ['solved' => bool,
-     *        'solvers' => int, 'explanations' => rows|null] for the signed-in
+     *        'can_edit' => bool, 'solvers' => int, 'explanations' => rows|null] for the signed-in
      *        reader, from SitePages. 'explanations' is null for a reader who
      *        may not see them yet (they have not solved the puzzle).
      */
@@ -243,12 +243,15 @@ final class SiteUI {
         $html .= '<h1>' . self::h($puzzle['title'])
                . (empty($puzzle['is_published']) ? ' <span class="badge-draft">Draft</span>' : '') . '</h1>';
         $html .= self::proseHtml((string)$puzzle['question_markdown'], 'puzzle-question');
-        foreach (['hint_markdown' => 'Hint', 'solution_markdown' => 'Solution'] as $column => $label) {
-            $part = MarkdownRenderer::toHtml((string)$puzzle[$column]);
-            if ($part !== '') {
-                $html .= '<details><summary>' . $label . '</summary><div class="prose">' . $part . '</div></details>';
-            }
+        $hint = MarkdownRenderer::toHtml((string)$puzzle['hint_markdown']);
+        if ($hint !== '') {
+            $html .= '<details><summary>Hint</summary><div class="prose">' . $hint . '</div></details>';
         }
+        // A puzzle readers can answer keeps its solution back until they have
+        // solved it (answer_eval.php hands it over then); otherwise it is there
+        // to open, as before.
+        $holdSolution = $answering !== null && empty($answering['solved']) && empty($answering['can_edit']);
+        $html .= '<div data-answer-solution>' . ($holdSolution ? '' : self::solutionHtml($puzzle)) . '</div>';
         if ($answering !== null) {
             $html .= self::answerBoxHtml($puzzle, $answering);
         }
@@ -257,6 +260,12 @@ final class SiteUI {
             $html .= '<section><h2>Go further</h2><div class="prose">' . $further . '</div></section>';
         }
         return $html . '</article>';
+    }
+
+    /** The folded-away solution of a puzzle, or '' when it has none. */
+    public static function solutionHtml(array $puzzle): string {
+        $solution = MarkdownRenderer::toHtml((string)$puzzle['solution_markdown']);
+        return $solution === '' ? '' : '<details><summary>Solution</summary><div class="prose">' . $solution . '</div></details>';
     }
 
     /**

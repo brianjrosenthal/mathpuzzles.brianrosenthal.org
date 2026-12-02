@@ -251,9 +251,17 @@ same text under *Recent Deliveries*. The script can still be run by hand:
 bash ~/deploy/scarsdalemath.com/deploy/scarsdalemath.com.sh
 ```
 
-Migrations are never applied by a deploy. If the log reports pending ones,
-apply them from Admin → Migrations (or with the `migrate.sh` command it
-prints). To roll back, swap the previous root into place:
+Migrations are never applied by a deploy. **When a push includes a new file
+in `www/db_migrations/`, the site can show errors until it is applied**,
+because the new code expects the new columns. Apply it straight away, in a
+shell on the server:
+
+```bash
+bash ~/scarsdalemath.com/db_migrations/migrate.sh
+```
+
+(Admin → Migrations does the same from the browser, when the site is up
+enough to sign in.) To roll back, swap the previous root into place:
 
 ```bash
 mv ~/scarsdalemath.com ~/scarsdalemath.com.bad && mv ~/scarsdalemath.com.old ~/scarsdalemath.com

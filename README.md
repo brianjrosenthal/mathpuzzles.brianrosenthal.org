@@ -31,6 +31,20 @@ No framework and no build step. The app is modelled on kidsthatteach.org
   solution, a "go further" follow-up, up to three topics, a 1–3 star
   difficulty and a teaser. All text is Markdown. A puzzle is a draft (visible
   only to its author and admins) until it is published.
+- **Answering puzzles.** A puzzle with an answer gets a "Your answer" box.
+  What the reader types is checked on the server (`lib/AnswerChecker.php`): the
+  numbers are compared as exact fractions, so `8`, `8 penguins` and `eight`
+  all match 8, and `6/8`, `0.75` and `3/4` are the same answer. A right answer
+  sets off fireworks. Readers may add how they worked it out; those
+  explanations, and the puzzle's solution if it has one, are shown only to
+  people who have solved it. Puzzles written by Claude come with an answer.
+- **Trophies.** Won for posting 1, 2, 5 and 10 puzzles and for solving 1, 5,
+  10 and 25 (`lib/TrophyManagement.php`), celebrated when won, and shown on a
+  shelf on each child's homepage.
+- **My look.** Everyone picks one of ten pictures (five monsters, five
+  unicorns, drawn in `lib/Avatars.php`) and a colour scheme for their site; a
+  first sign-in goes there before anything else. The login form shows the
+  pictures to pick from.
 - **Editing in place.** The signed-in owner sees a dark bar on their own site
   with New puzzle / Edit / Publish / Delete for the page they are on.
 - **Write me a puzzle.** A button on My Puzzles, with an optional box for

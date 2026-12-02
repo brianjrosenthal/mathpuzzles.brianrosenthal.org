@@ -119,6 +119,7 @@ final class SitePages {
         $solved = isset($view['solved'][(int)$puzzle['id']]);
         return [
             'solved' => $solved,
+            'can_edit' => $view['can_edit'],
             'solvers' => PuzzleAnswerManagement::solverCount((int)$puzzle['id']),
             // Other people's explanations would give the answer away, so only
             // someone who has solved it (or owns it) gets to read them.
