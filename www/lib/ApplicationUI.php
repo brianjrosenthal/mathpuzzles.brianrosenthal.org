@@ -63,6 +63,10 @@ class ApplicationUI {
             ];
             if ($mySite) {
                 $navItems[] = ['path' => SiteResolver::publicHomeUrl($mySite), 'label' => 'View My Site', 'prefixes' => []];
+                require_once __DIR__ . '/PuzzleGenerationManagement.php';
+                if (PuzzleGenerationManagement::isEnabled()) {
+                    $navItems[] = ['path' => '/manage/#write-me-a-puzzle', 'label' => '✦ Write me a puzzle', 'prefixes' => []];
+                }
             }
 
             echo '<header class="topbar">';

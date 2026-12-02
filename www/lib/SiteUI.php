@@ -12,6 +12,7 @@ require_once __DIR__ . '/PuzzleAnswerManagement.php';
 require_once __DIR__ . '/TrophyManagement.php';
 require_once __DIR__ . '/LeaderboardManagement.php';
 require_once __DIR__ . '/TeamManagement.php';
+require_once __DIR__ . '/PuzzleGenerationManagement.php';
 require_once __DIR__ . '/UserManagement.php';
 require_once __DIR__ . '/Avatars.php';
 
@@ -76,6 +77,7 @@ final class SiteUI {
            . '<a href="' . self::h(SiteResolver::archiveUrl($basePath)) . '">All puzzles</a>'
            . '<a href="' . self::h(SiteResolver::aboutUrl($basePath)) . '">About</a>'
            . '<a href="' . self::h(SiteResolver::leaderboardUrl($basePath)) . '">Leaderboard</a>'
+           . self::writeMeAPuzzleLinkHtml()
            . self::viewerChipHtml($site)
            . '</nav>';
         echo '</header>';
@@ -84,6 +86,51 @@ final class SiteUI {
         if (empty($site['is_public'])) {
             echo '<p class="notice">This site is not public yet. Only you and the admins can see it.</p>';
         }
+    }
+
+    /** True when the person looking can ask for a puzzle to be written for their own site. */
+    private static function viewerCanAskForPuzzles(): bool {
+        $me = current_user();
+        return $me !== null && PuzzleGenerationManagement::isEnabled() && SiteManagement::findByUserId((int)$me['id']) !== null;
+    }
+
+    /**
+     * "Write me a puzzle", for the top of every page: it leads to the form on
+     * the visitor's own My Puzzles page, whichever site they are looking at.
+     * '' when they cannot ask for one.
+     */
+    public static function writeMeAPuzzleLinkHtml(): string {
+        return self::viewerCanAskForPuzzles()
+            ? '<a class="nav-write" href="/manage/#write-me-a-puzzle">✦ Write me a puzzle</a>'
+            : '';
+    }
+
+    /**
+     * The same request as a small form, shown inside the answer box once a
+     * puzzle has been solved, so the next one is a click away. The new puzzle
+     * goes on the visitor's own site. Posts to manage/puzzle_generate_eval.php
+     * like the full form on My Puzzles. '' when they cannot ask for one.
+     */
+    public static function writeMeAPuzzleInlineHtml(): string {
+        if (!self::viewerCanAskForPuzzles()) {
+            return '';
+        }
+        $html = '<div class="write-next"><h3>Ready for another? Get a new puzzle written for your site</h3>'
+              . '<form method="post" action="/manage/puzzle_generate_eval.php" class="write-next-form">'
+              . '<input type="hidden" name="csrf" value="' . self::h(csrf_token()) . '">'
+              . '<input type="hidden" name="user_id" value="' . (int)current_user()['id'] . '">'
+              . '<span class="write-next-levels" role="group" aria-label="How hard?">';
+        foreach (PuzzleGenerationManagement::LEVELS as $level => $stars) {
+            $html .= '<label><input type="radio" name="level" value="' . self::h($level) . '"'
+                   . ($level === PuzzleGenerationManagement::DEFAULT_LEVEL ? ' checked' : '') . '><span>' . self::h(ucfirst($level)) . '</span></label>';
+        }
+        $html .= '</span><label class="visually-hidden" for="write-next-topic">About what?</label>'
+               . '<select name="topic" id="write-next-topic"><option value="">Surprise me</option>';
+        foreach (PuzzleGenerationManagement::TOPICS as $key => $topic) {
+            $from = $topic['from'] ?? 'easy';
+            $html .= '<option value="' . self::h($key) . '">' . self::h($topic['label']) . ($from !== 'easy' ? ' (' . self::h($from) . ' or harder)' : '') . '</option>';
+        }
+        return $html . '</select><button type="submit">✦ Write me a puzzle</button></form></div>';
     }
 
     /**
@@ -305,6 +352,7 @@ final class SiteUI {
              . '</form>'
              . '<p class="answer-verdict' . ($state !== '' ? ' ' . $state : '') . '" data-answer-verdict role="status" aria-live="polite">' . self::h($message) . '</p>'
              . '<p class="answer-solvers" data-answer-solvers>' . self::h(self::solversLabel($solvers)) . '</p>'
+             . '<div data-answer-next>' . ($solved ? self::writeMeAPuzzleInlineHtml() : '') . '</div>'
              . '<div data-answer-explanations>' . (isset($answering['explanations']) ? self::explanationsHtml($answering['explanations']) : '') . '</div>'
              . '</section>';
     }
@@ -480,7 +528,7 @@ final class SiteUI {
         $appTitle = Settings::siteTitle();
         echo self::headHtml($title . ' · ' . $appTitle);
         echo '<header class="site-header"><a class="brand" href="/"><b aria-hidden="true">✦</b> ' . self::h($appTitle) . '</a>'
-           . '<nav class="site-nav"><a href="/">All the sites</a></nav></header>';
+           . '<nav class="site-nav"><a href="/">All the sites</a>' . self::writeMeAPuzzleLinkHtml() . '</nav></header>';
         echo '<main class="site-main">' . $boardHtml . '</main>';
         echo '<footer class="site-footer"><span>' . self::h($appTitle) . '</span><span class="site-footer-links"><a href="/logout.php">Log out</a></span></footer>';
         echo ApplicationUI::jsScript('/main.js') . '</body></html>';
@@ -494,7 +542,7 @@ final class SiteUI {
         $appTitle = Settings::siteTitle();
         echo self::headHtml($appTitle);
         echo '<header class="site-header"><a class="brand" href="/"><b aria-hidden="true">✦</b> ' . self::h($appTitle) . '</a>'
-           . '<nav class="site-nav"><a href="/leaderboard/">Leaderboard</a></nav></header>';
+           . '<nav class="site-nav"><a href="/leaderboard/">Leaderboard</a>' . self::writeMeAPuzzleLinkHtml() . '</nav></header>';
         echo '<main class="site-main">';
         echo '<h1>' . self::h($appTitle) . '</h1>';
         echo '<p>Puzzles written by kids, for anyone who enjoys figuring things out. Pick a site, grab a pencil and some scrap paper, and try one.</p>';

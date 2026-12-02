@@ -130,7 +130,7 @@ summary::marker { color: var(--accent); }
 
 @media print {
   body.site { font-size: 12pt; background: white; color: black; }
-  .site-header, .site-footer, .owner-bar, details, .notice, .archive, .older-newer, .badge-draft, .answer-box, .trophies, .trophy-banner, .fireworks { display: none; }
+  .site-header, .site-footer, .owner-bar, details, .notice, .archive, .older-newer, .badge-draft, .answer-box, .trophies, .trophy-banner, .fireworks, .nav-write { display: none; }
   .site-main { max-width: none; }
   h1 { font-size: 26pt; }
 }
@@ -262,3 +262,18 @@ summary::marker { color: var(--accent); }
 .team-members { display: flex; flex-wrap: wrap; gap: .4rem; margin-top: .5rem; font: 400 .9rem 'DM Sans', system-ui, sans-serif; }
 .team-member { display: inline-flex; align-items: center; gap: .3rem; padding: .1rem .6rem .1rem .15rem; border: 1px solid var(--line); border-radius: 999px; background: var(--paper); }
 .team-member.you { border-color: var(--accent); }
+
+/* ===== "Write me a puzzle": the header button and the form after a right answer ===== */
+.nav-write { text-decoration: none; font-weight: 700; padding: .2rem .8rem; border-radius: 999px; background: var(--accent); color: var(--paper); white-space: nowrap; }
+.nav-write:hover { color: var(--paper); filter: brightness(1.08); }
+.write-next { margin-top: 1rem; padding-top: .2rem; border-top: 1px solid var(--line); }
+.write-next-form { display: flex; flex-wrap: wrap; gap: .6rem; align-items: center; }
+.write-next-levels { display: inline-flex; border: 2px solid var(--line); border-radius: .6rem; overflow: hidden; background: var(--paper); }
+.write-next-levels label { position: relative; cursor: pointer; }
+.write-next-levels input { position: absolute; opacity: 0; width: 0; height: 0; }
+.write-next-levels span { display: block; padding: .4rem .8rem; font-weight: 700; font-size: .95rem; }
+.write-next-levels input:checked + span { background: var(--ink); color: var(--paper); }
+.write-next-levels input:focus-visible + span { outline: 3px solid color-mix(in srgb, var(--accent) 45%, transparent); outline-offset: -3px; }
+.write-next-form select { font: inherit; font-size: .95rem; color: var(--ink); background: var(--paper); border: 2px solid var(--line); border-radius: .6rem; padding: .4rem .6rem; max-width: 100%; }
+.write-next-form button { font: inherit; font-weight: 700; cursor: pointer; color: var(--paper); background: var(--accent); border: 0; border-radius: .6rem; padding: .5rem 1.1rem; }
+.write-next-form button:hover { filter: brightness(1.08); }

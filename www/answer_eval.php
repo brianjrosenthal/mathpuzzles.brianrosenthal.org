@@ -2,7 +2,7 @@
 // Checks a reader's answer to a puzzle (POST from the "Your answer" box on a
 // puzzle page; see SiteUI::answerBoxHtml). main.js posts it in the background
 // and gets JSON back:
-//   {ok, correct, first_time, message, solvers, trophies: [{title, how, icon_svg}], solution_html, explanations_html}
+//   {ok, correct, first_time, message, solvers, trophies: [{title, how, icon_svg}], next_html, solution_html, explanations_html}
 // Without JavaScript the form posts normally and the reader is sent back to
 // the puzzle with ?answer=right|wrong. The puzzle's answer itself is never sent.
 require_once __DIR__ . '/config.php';
@@ -71,6 +71,8 @@ answer_reply($wantsJson, $back, [
     'trophies' => array_map(static fn(array $t): array => [
         'title' => $t['title'], 'how' => $t['how'], 'icon_svg' => SiteUI::trophyIconSvg((string)$t['icon']),
     ], $result['trophies']),
+    // What to do next: ask for another puzzle, right there in the answer box.
+    'next_html' => SiteUI::writeMeAPuzzleInlineHtml(),
     // Now that they have solved it they may read the solution and how others did.
     'solution_html' => SiteUI::solutionHtml($solvedPuzzle),
     'explanations_html' => SiteUI::explanationsHtml(PuzzleAnswerManagement::explanationsFor($puzzleId)),

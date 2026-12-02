@@ -240,6 +240,8 @@ function setupAnswerForms() {
         if (solvers && reply.solvers) solvers.textContent = reply.solvers;
         var solution = document.querySelector('[data-answer-solution]');
         if (solution && typeof reply.solution_html === 'string' && solution.innerHTML === '') solution.innerHTML = reply.solution_html;
+        var next = box.querySelector('[data-answer-next]');
+        if (next && typeof reply.next_html === 'string' && next.innerHTML === '') next.innerHTML = reply.next_html;
         var explanations = box.querySelector('[data-answer-explanations]');
         if (explanations && typeof reply.explanations_html === 'string') explanations.innerHTML = reply.explanations_html;
         if (reply.trophies && reply.trophies.length) showTrophies(reply.trophies, box);
