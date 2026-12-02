@@ -87,7 +87,7 @@ TEASER_LIMITS = (40, 200)
 ANSWER_LIMIT = 40
 # Words in the problem itself, by level; and in the whole reply.
 PUZZLE_WORDS = {"easy": (12, 120), "medium": (25, 250), "hard": (60, 400)}
-TOTAL_WORDS = (40, 900)
+TOTAL_WORDS = (20, 900)
 TOPIC_RE = re.compile(r"^[a-z]+(?:[ -][a-z]+)*$")
 SECTION_RE = re.compile(r"^##[ \t]+(.+?)[ \t]*#*[ \t]*$", re.M)
 WORD_RE = re.compile(r"[^\W_]+(?:['’/-][^\W_]+)*", re.U)

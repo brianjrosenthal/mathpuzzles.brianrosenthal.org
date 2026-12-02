@@ -55,10 +55,10 @@ final class PuzzleGenerationManagementTest extends TestCase
 
     public function testAFinishedJobIsPublishedWithoutASolution(): void
     {
-        $id = PuzzleGenerationManagement::start($this->eve, $this->eve->id, '  magic   squares ');
+        $id = PuzzleGenerationManagement::start($this->eve, $this->eve->id, '  magic   squares ', 'hard', 'puzzles');
         $job = PuzzleGenerationManagement::findById($id);
         $this->assertSame('running', $job['status']);
-        $this->assertSame('magic squares', $job['requested_focus']);
+        $this->assertSame('Hard · Puzzles · magic squares', $job['requested_focus'], 'what the waiting page shows back');
         $this->assertSame($this->eve->id, (int)$job['requested_by_user_id']);
 
         $job = PuzzleGenerationManagement::refresh($this->eve, $id);
@@ -94,11 +94,14 @@ final class PuzzleGenerationManagementTest extends TestCase
     public function testTheBriefingDescribesTheSiteAndItsEarlierPuzzles(): void
     {
         $this->result = null;
-        $id = PuzzleGenerationManagement::start($this->eve, $this->eve->id, 'pizza');
+        $id = PuzzleGenerationManagement::start($this->eve, $this->eve->id, 'pizza', 'easy', 'fractions');
         $brief = json_decode((string)file_get_contents($this->launched[0]['brief']), true);
         $this->assertSame("Eve's Math Puzzles", $brief['site_title']);
         $this->assertSame('Eve', $brief['author']);
         $this->assertSame('pizza', $brief['focus']);
+        $this->assertSame('easy', $brief['level']);
+        $this->assertSame('Fractions', $brief['topic']);
+        $this->assertSame('fractions', $brief['topic_tag']);
         $this->assertSame('The Ribbon Loop', $brief['earlier'][0]['title']);
         $this->assertStringContainsString('How long is the ribbon?', $brief['recent'][0]);
         $this->assertSame($id, $this->launched[0]['id']);
@@ -202,5 +205,50 @@ final class PuzzleGenerationManagementTest extends TestCase
         }
         $this->expectException(InvalidArgumentException::class);
         PuzzleGenerationManagement::start($this->admin, $this->admin->id, '');
+    }
+
+    public function testLevelDefaultsToMediumAndSurpriseMePicksATopicThatFits(): void
+    {
+        $this->result = null;
+        PuzzleGenerationManagement::start($this->eve, $this->eve->id, '');
+        $brief = json_decode((string)file_get_contents($this->launched[0]['brief']), true);
+        $this->assertSame('medium', $brief['level']);
+        $this->assertContains($brief['topic'], array_column(PuzzleGenerationManagement::TOPICS, 'label'), 'a topic was chosen for the writer');
+        $this->assertStringStartsWith('Medium · ' . $brief['topic'], PuzzleGenerationManagement::findById($this->launched[0]['id'])['requested_focus']);
+
+        // Work problems are never offered at the easy level, however often chance is asked.
+        for ($i = 0; $i < 60; $i++) {
+            $this->assertNotSame('work', PuzzleGenerationManagement::pickTopic($this->eve->id, 'easy'));
+        }
+        $this->assertTrue(PuzzleGenerationManagement::topicFitsLevel('work', 'medium'));
+        $this->assertFalse(PuzzleGenerationManagement::topicFitsLevel('work', 'easy'));
+        $this->assertTrue(PuzzleGenerationManagement::topicFitsLevel('fractions', 'easy'));
+    }
+
+    public function testSurpriseMeAvoidsTheTopicsOfTheSitesRecentPuzzles(): void
+    {
+        $used = [];
+        foreach (array_slice(array_keys(PuzzleGenerationManagement::TOPICS), 0, 6) as $key) {
+            $tag = PuzzleGenerationManagement::TOPICS[$key]['tag'];
+            $used[] = $key;
+            PuzzleManagement::create($this->eve, $this->eve->id, ['title' => 'On ' . $tag, 'question_markdown' => 'q', 'topics' => $tag]);
+        }
+        for ($i = 0; $i < 60; $i++) {
+            $this->assertNotContains(PuzzleGenerationManagement::pickTopic($this->eve->id, 'hard'), $used);
+        }
+    }
+
+    public function testRefusesAnUnknownLevelOrTopicAndWorkProblemsAtEasy(): void
+    {
+        foreach ([['impossible', ''], ['easy', 'knitting'], ['easy', 'work']] as [$level, $topic]) {
+            try {
+                PuzzleGenerationManagement::start($this->eve, $this->eve->id, '', $level, $topic);
+                $this->fail("level '$level' / topic '$topic' should have been refused");
+            } catch (InvalidArgumentException $e) {
+                $this->assertSame([], $this->launched);
+            }
+        }
+        $this->result = null;
+        $this->assertGreaterThan(0, PuzzleGenerationManagement::start($this->eve, $this->eve->id, '', 'medium', 'work'));
     }
 }
