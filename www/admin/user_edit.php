@@ -96,6 +96,22 @@ header_html('Edit ' . $userName);
   </form>
 </div>
 
+<?php
+// A link just made with "Get a Password Reset Link" (user_edit_eval.php): shown this once.
+$resetLink = $_SESSION['reset_link'] ?? null;
+unset($_SESSION['reset_link']);
+if (is_array($resetLink) && (int)$resetLink['user_id'] === (int)$userId): ?>
+  <div class="card" id="reset-link">
+    <h3>Password link for <?=h($user['first_name'])?></h3>
+    <p>Send them this link. Whoever opens it chooses a new password for this account, so send it only to them.</p>
+    <div class="copy-row">
+      <input type="text" id="reset-link-url" value="<?=h($resetLink['url'])?>" readonly onfocus="this.select()">
+      <button type="button" class="button primary" data-copy-from="reset-link-url">Copy</button>
+    </div>
+    <p class="small">It works once and stops working after <?= UserManagement::RESET_LINK_HOURS ?> hours. Making another link for <?=h($user['first_name'])?> cancels this one. It will not be shown again after you leave this page.</p>
+  </div>
+<?php endif; ?>
+
 <?php if ($canEditAdmin): ?>
   <div class="card">
     <h3>Account Actions</h3>
@@ -114,6 +130,12 @@ header_html('Edit ' . $userName);
           <button class="button" type="submit">Send Password Reset</button>
         </form>
       <?php endif; ?>
+      <form method="post" action="/admin/user_edit_eval.php">
+        <input type="hidden" name="csrf" value="<?=h(csrf_token())?>">
+        <input type="hidden" name="id" value="<?= (int)$userId ?>">
+        <input type="hidden" name="action" value="reset_link">
+        <button class="button" type="submit"><?= $hasPassword ? 'Get a Password Reset Link' : 'Get a Set-Password Link' ?></button>
+      </form>
       <form method="post" action="/admin/user_edit_eval.php">
         <input type="hidden" name="csrf" value="<?=h(csrf_token())?>">
         <input type="hidden" name="id" value="<?= (int)$userId ?>">

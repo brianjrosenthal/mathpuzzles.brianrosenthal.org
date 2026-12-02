@@ -452,3 +452,7 @@ body.auth {
 .person-option:has(input:focus-visible) { box-shadow: 0 0 0 3px var(--color-primary-soft); }
 .auth-card.wide { max-width: 520px; }
 @media (prefers-reduced-motion: reduce) { .avatar-option .avatar-pic { transition: none; } }
+
+/* ===== A link to copy (admin: password reset link) ===== */
+.copy-row { display: flex; gap: 8px; }
+.copy-row input { flex: 1; min-width: 0; font-family: ui-monospace, Menlo, monospace; font-size: 0.85rem; }

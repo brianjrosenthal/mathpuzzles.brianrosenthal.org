@@ -52,6 +52,23 @@ if ($action === 'delete') {
     }
 }
 
+if ($action === 'reset_link') {
+    // A link for the admin to pass on by hand; nothing is emailed. It is shown
+    // once, on the page we go back to, and kept out of the address bar.
+    try {
+        require_once __DIR__ . '/../settings.php';
+        $token = UserManagement::createPasswordResetToken(UserContext::getLoggedInUserContext(), $userId);
+        $_SESSION['reset_link'] = [
+            'user_id' => $userId,
+            'url' => Settings::siteBaseUrl() . '/reset_password.php?token=' . $token,
+        ];
+        header('Location: /admin/user_edit.php?id=' . $userId . '#reset-link');
+    } catch (Throwable $e) {
+        header('Location: /admin/user_edit.php?id=' . $userId . '&err=' . urlencode('Could not make the link: ' . $e->getMessage()));
+    }
+    exit;
+}
+
 if (in_array($action, ['send_verification', 'send_reset'], true) && empty($user['email'])) {
     header('Location: /admin/user_edit.php?id=' . $userId . '&err=' . urlencode('Give this user an email address first (save it below), then send the email.'));
     exit;

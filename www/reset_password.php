@@ -47,7 +47,7 @@ if ($token) {
     <?php if ($user): ?>
       <?php if($error): ?><p class="error"><?=h($error)?></p><?php endif; ?>
 
-      <p>Enter your new password for <strong><?=h($user['email'])?></strong>.</p>
+      <p>Choose a new password for <strong><?=h(trim((string)$user['first_name']) !== '' ? $user['first_name'] : $user['email'])?></strong>.</p>
 
       <form method="post" action="/reset_password_eval.php" class="stack">
         <input type="hidden" name="csrf" value="<?=h(csrf_token())?>">

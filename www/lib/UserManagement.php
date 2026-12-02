@@ -225,6 +225,32 @@ class UserManagement {
     }
 
     // Verify password reset token and get user
+    /** How long a link made by createPasswordResetToken() works for. */
+    public const RESET_LINK_HOURS = 48;
+
+    /**
+     * Make a password-reset token for a user without emailing anyone, for an
+     * admin to hand over as a link (/reset_password.php?token=...). It works
+     * for an account with no email or no password yet too: whoever opens the
+     * link sets the password. Admins only. Like any reset token it works once,
+     * replaces any earlier one for that user, and expires (RESET_LINK_HOURS).
+     */
+    public static function createPasswordResetToken(UserContext $ctx, int $id): string {
+        if (!$ctx->admin) {
+            throw new RuntimeException('Admins only');
+        }
+        if (!self::findById($id)) {
+            throw new RuntimeException('User not found.');
+        }
+        $token = bin2hex(random_bytes(32));
+        $st = self::pdo()->prepare(
+            'UPDATE users SET password_reset_token_hash = ?, password_reset_expires_at = DATE_ADD(NOW(), INTERVAL ? HOUR) WHERE id = ?'
+        );
+        $st->execute([hash('sha256', $token), self::RESET_LINK_HOURS, $id]);
+        self::log('user.password_reset_link_created', $id);
+        return $token;
+    }
+
     public static function getUserByResetToken(string $token): ?array {
         if ($token === '') return null;
 

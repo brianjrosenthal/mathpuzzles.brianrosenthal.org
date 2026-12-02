@@ -235,4 +235,40 @@ final class UserManagementTest extends TestCase
         $this->expectException(RuntimeException::class);
         UserManagement::setAvatar($dean, $eve->id, 'monster-red');
     }
+
+    public function testAnAdminCanMakeAPasswordLinkEvenForAnAccountWithNoEmailOrPassword(): void
+    {
+        test_reset_all();
+        $admin = test_seed_admin();
+        $dean = test_seed_user('dean@example.com', 'Dean');
+        pdo()->exec("INSERT INTO users (first_name, last_name, email, password_hash) VALUES ('Eve', 'Stone', NULL, '')");
+        $eveId = (int)pdo()->lastInsertId();
+
+        $token = UserManagement::createPasswordResetToken($admin, $eveId);
+        $this->assertSame($eveId, (int)UserManagement::getUserByResetToken($token)['id']);
+        $stored = pdo()->query("SELECT password_reset_token_hash h, TIMESTAMPDIFF(HOUR, NOW(), password_reset_expires_at) hrs FROM users WHERE id = $eveId")->fetch();
+        $this->assertNotSame($token, $stored['h'], 'only a hash of the token is kept');
+        $this->assertEqualsWithDelta(UserManagement::RESET_LINK_HOURS, (int)$stored['hrs'], 1);
+
+        // A newer link cancels the older one.
+        $second = UserManagement::createPasswordResetToken($admin, $eveId);
+        $this->assertNull(UserManagement::getUserByResetToken($token));
+
+        // Using it sets the password, lets her sign in, and uses the link up.
+        $this->assertTrue(UserManagement::completePasswordReset($second, 'new-password-1'));
+        $eve = UserManagement::findById($eveId);
+        $this->assertTrue(password_verify('new-password-1', $eve['password_hash']));
+        $this->assertNotNull($eve['email_verified_at'], 'so the login form lets her in');
+        $this->assertNull(UserManagement::getUserByResetToken($second));
+        $this->assertFalse(UserManagement::completePasswordReset($second, 'again-again-1'));
+
+        try {
+            UserManagement::createPasswordResetToken($dean, $eveId);
+            $this->fail('only an admin may make a link');
+        } catch (RuntimeException $e) {
+            $this->assertSame('Admins only', $e->getMessage());
+        }
+        $this->expectException(RuntimeException::class);
+        UserManagement::createPasswordResetToken($admin, 999999);
+    }
 }

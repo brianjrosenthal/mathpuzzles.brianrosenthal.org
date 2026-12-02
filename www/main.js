@@ -84,7 +84,30 @@ function setupConfirmButtons() {
   });
 }
 
+// Copy buttons (opt in with data-copy-from="id of an input")
+function setupCopyButtons() {
+  document.querySelectorAll('[data-copy-from]').forEach(function (button) {
+    button.addEventListener('click', function () {
+      var input = document.getElementById(button.getAttribute('data-copy-from'));
+      if (!input) return;
+      input.select();
+      var done = function () {
+        var label = button.textContent;
+        button.textContent = 'Copied!';
+        setTimeout(function () { button.textContent = label; }, 1600);
+      };
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(input.value).then(done, function () { document.execCommand('copy'); done(); });
+      } else {
+        document.execCommand('copy');
+        done();
+      }
+    });
+  });
+}
+
 document.addEventListener('DOMContentLoaded', function () {
+  setupCopyButtons();
   setupPopupMenus();
   setupAutoSubmit();
   setupConfirmButtons();
