@@ -1,0 +1,73 @@
+<?php
+// Local configuration for the Math Puzzles app (do not commit the real config.local.php)
+//
+// Copy this file to config.local.php and fill in your environment-specific values.
+
+define('DB_HOST', '');
+define('DB_NAME', 'mathpuzzles_brianrosenthal');
+define('DB_USER', '');
+define('DB_PASS', '');
+
+// Application branding (used as a fallback; UI will prefer Settings::get('site_title', APP_NAME))
+define('APP_NAME', 'Math Puzzles');
+
+// Hostname of the main site. Its front page links to every child's site, and
+// each site is served at MAIN_HOST/{slug}/ and at {slug}.MAIN_HOST. A request
+// on a hostname that matches some site's custom domain (sites.domain, e.g.
+// puzzles.example.org) serves that site at / as well; any other hostname
+// behaves like the main one.
+define('MAIN_HOST', 'scarsdalemath.com');
+
+// Subdomain sites ({slug}.MAIN_HOST) reach this server through a Cloudflare
+// Worker (deploy/cloudflare-worker/) that fetches https://MAIN_HOST and passes
+// the visitor's hostname in an X-Forwarded-Host header. That header is trusted
+// only when the request also carries X-Site-Proxy-Key equal to this value.
+// Set the same value as the Worker's PROXY_KEY secret; '' ignores the header.
+define('SUBDOMAIN_PROXY_KEY', '');
+
+// Whether the app's own links (the directory, "View site", canonical
+// addresses, the RSS feed) use the subdomains. Leave false until
+// https://eve.MAIN_HOST/ loads through the Worker, then set true. Sites stay
+// reachable at MAIN_HOST/{slug}/ either way. Keep false for local development.
+define('SITE_SUBDOMAINS', false);
+
+// A password that signs in as any user — for testing only. Leave empty ('')
+// to disable, and disable it in production once testing is done.
+define('SUPER_PASSWORD', '');
+
+// SMTP configuration (e.g., Gmail with App Password). Used for the account
+// activation and password reset emails.
+define('SMTP_HOST', 'smtp.gmail.com'); // smtp.gmail.com
+define('SMTP_PORT', 587);              // 587 for STARTTLS, 465 for SSL
+define('SMTP_USER', '');               // your Gmail address
+define('SMTP_PASS', '');               // app password (recommended)
+define('SMTP_SECURE', 'tls');          // 'tls' or 'ssl'
+define('SMTP_FROM_EMAIL', '');         // often the same as SMTP_USER
+define('SMTP_FROM_NAME', 'Math Puzzles');   // From name seen in emails
+
+// HMAC key for remember me tokens (REQUIRED for persistent login).
+// Set to a long random string, e.g., bin2hex(random_bytes(32)).
+define('REMEMBER_TOKEN_KEY', '');
+
+// ---- "Write me a puzzle" (lib/PuzzleGenerationManagement.php) ----
+// The button runs lib/puzzlegen/generate_puzzle.py in the background, which
+// calls the Claude CLI (`claude -p`) to draft a puzzle and saves it as a draft.
+//
+// Full path to the claude command (`which claude` in a shell on the server).
+// Empty = the feature is off and the button is hidden.
+define('CLAUDE_BIN', '');
+// Python 3.8 or newer.
+define('PYTHON_BIN', 'python3');
+// Model to write with, as `claude --model` takes it (e.g. 'opus', 'sonnet' or
+// a full model id). Empty = the CLI's default.
+define('PUZZLEGEN_MODEL', '');
+// Extra environment for the claude command: how it signs in on a server.
+// Either an API key from console.anthropic.com (billed per use):
+//   ['ANTHROPIC_API_KEY' => 'sk-ant-...']
+// or a long-lived token for your Claude subscription, made with
+// `claude setup-token` on your own computer:
+//   ['CLAUDE_CODE_OAUTH_TOKEN' => '...']
+// Empty = whatever login the server's user already has (fine on a laptop).
+define('PUZZLEGEN_ENV', []);
+// Most puzzles one site may ask for in 24 hours.
+define('PUZZLEGEN_DAILY_LIMIT', 10);

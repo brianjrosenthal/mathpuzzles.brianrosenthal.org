@@ -1,0 +1,30 @@
+# Apache vhost for Math Puzzles on a SELF-MANAGED server (root access). A
+# panel-managed host (DreamHost) does not use this file: see docs/deployment.md.
+# One DocumentRoot serves every hostname; PHP looks at the hostname and path
+# (SiteResolver) to decide whether to show the main site or a child's site.
+#
+# 1. Copy to /etc/apache2/sites-available/mathpuzzles.conf, adjust paths.
+# 2. sudo a2enmod rewrite; sudo a2ensite mathpuzzles; sudo systemctl reload apache2
+# 3. Point DNS A records for the hostnames at this server.
+# 4. sudo certbot --apache -d scarsdalemath.com -d puzzles.example.org
+#    (certbot writes the :443 vhost and the http->https redirect for you.)
+# 5. When a child's custom domain is added: add it to ServerAlias, re-run
+#    certbot with the extra -d, and set the domain in Admin -> Sites.
+
+<VirtualHost *:80>
+    ServerName scarsdalemath.com
+    # *.scarsdalemath.com serves every child's subdomain directly (no Worker
+    # needed here; get the wildcard certificate with certbot's DNS challenge).
+    ServerAlias *.scarsdalemath.com puzzles.example.org
+
+    DocumentRoot /home/USER/scarsdalemath.com
+
+    <Directory /home/USER/scarsdalemath.com>
+        Options -Indexes +FollowSymLinks
+        AllowOverride All
+        Require all granted
+    </Directory>
+
+    ErrorLog ${APACHE_LOG_DIR}/mathpuzzles-error.log
+    CustomLog ${APACHE_LOG_DIR}/mathpuzzles-access.log combined
+</VirtualHost>

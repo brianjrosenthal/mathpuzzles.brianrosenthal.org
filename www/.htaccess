@@ -1,0 +1,35 @@
+Options -Indexes
+
+<IfModule mod_rewrite.c>
+  RewriteEngine On
+
+  # Never serve these.
+  RewriteRule ^logs(/|$) - [F,L]
+  RewriteRule ^db_migrations(/|$) - [F,L]
+  RewriteRule ^lib(/|$) - [F,L]
+
+  # Real files and directories (login.php, /manage/, styles.css ...) win.
+  RewriteCond %{REQUEST_FILENAME} -f [OR]
+  RewriteCond %{REQUEST_FILENAME} -d
+  RewriteRule ^ - [L]
+
+  # Pretty URLs for the public sites. PHP (SiteResolver) decides whose site
+  # it is from the hostname and the path:
+  #   /{site}/puzzles/{puzzle}/   on the main host
+  #   /puzzles/{puzzle}/          on a site's custom domain
+  # Pointing a custom domain at this directory is done at the web host, not
+  # here: see docs/deployment.md.
+  RewriteRule ^(.*)$ public_site.php?path=$1 [L,QSA]
+</IfModule>
+
+<FilesMatch "\.log$">
+  Require all denied
+</FilesMatch>
+
+<FilesMatch "^config\.local\.php(\.example)?$">
+  Require all denied
+</FilesMatch>
+
+<FilesMatch "^schema\.sql$">
+  Require all denied
+</FilesMatch>

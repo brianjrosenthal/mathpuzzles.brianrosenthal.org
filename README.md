@@ -1,19 +1,86 @@
 # Math Puzzles
-Brian Rosenthal’s static Astro site for fourth and fifth graders.
 
-## Make a puzzle
-On a new machine install Node 24 with npm, Git, the GitHub CLI, Python 3 and the Codex CLI. Sign in with `gh auth login` and `codex login`. Configure Git for SSH pushes to GitHub, clone this repository, enter it, and run `npm ci`.
+A PHP/MySQL site where kids write and publish their own math puzzles. Each
+child has an account and their own blog-like puzzle site; the front page of
+the main site links to all of them.
 
-Run `./post.sh` or `./post.sh "magic squares"` on main. Set PUZZLE_MODEL to choose a model. The script pulls, runs a noninteractive writer rooted in .run, checks the Markdown, builds, commits the post, pushes, and watches its Pages run. Every successful run publishes immediately after verification and the build.
+| Address | What it shows |
+|---|---|
+| `scarsdalemath.com/` | A link to every child's site |
+| `eve.scarsdalemath.com/` | Eve's site: newest puzzle, earlier ones, all puzzles by topic, About, RSS |
+| `scarsdalemath.com/eve/` | The same site (and the only form on localhost) |
+| a custom domain (optional, per site) | The same site at `/` |
+| `/login.php`, `/manage/`, `/admin/` | Sign in, write puzzles, manage accounts |
 
-## Review
-Appendix A lives in scripts/prompt.md. The brief includes all prior titles, topics, teasers, difficulty and requests, plus the newest three posts in full. The writer must run a solver in .run, verify uniqueness and every numerical claim, and check the follow-up. Inspect the solver there. Structural checks alone cannot establish a puzzle’s mathematics.
+No framework and no build step. The app is modelled on kidsthatteach.org
+(`../mastery.brianrosenthal.org`) and follows `docs/php-guidelines.md`.
 
-Run `npm test` for validation tests or `node scripts/pipeline.mjs check` on the draft. The checks cover front matter, title and teaser length, topic count, difficulty, distinct titles, section order, word counts, external links and unsafe markup. The model and requested subject stay in source metadata.
+## How it works
 
-## Develop and deploy
-Use `npm run dev:sample` for the two sample puzzles, `npm run dev` for published posts, and `npm run build` for a production build. Puzzle files live in src/content/puzzles. GitHub Actions builds every main push with Node 24 and deploys dist as a Pages artifact. The workflow reads the Pages origin and base path at build time.
+- **Accounts.** Only an admin creates accounts (Admin → Users). The child gets
+  an activation email, sets a password, and already has a site at `/{name}/`.
+- **Puzzles.** A puzzle has a title, the question, and optionally a hint, a
+  solution, a "go further" follow-up, up to three topics, a 1–3 star
+  difficulty and a teaser. All text is Markdown. A puzzle is a draft (visible
+  only to its author and admins) until it is published.
+- **Editing in place.** The signed-in owner sees a dark bar on their own site
+  with New puzzle / Edit / Publish / Delete for the page they are on.
+- **Write me a puzzle.** A button on My Puzzles asks Claude for a draft: PHP
+  starts `www/lib/puzzlegen/generate_puzzle.py` in the background, which runs
+  `claude -p` to write a puzzle and again to check its answer, and the result
+  is saved as a draft for the child to solve, edit and publish. Off unless
+  `CLAUDE_BIN` is set in `config.local.php`.
+- **Subdomains.** Every site is also `{name}.scarsdalemath.com`, through a
+  Cloudflare Worker (`deploy/cloudflare-worker/`). `SITE_SUBDOMAINS` in
+  `config.local.php` decides whether the app's links use them.
+- **Custom domains.** An admin sets a site's domain under its Site settings →
+  Routing, after pointing that domain at the app's directory at the web host.
+  See `docs/deployment.md`.
 
-In repository Settings → Pages, enter mathpuzzles.brianrosenthal.org as the custom domain after adding the mathpuzzles CNAME pointing to brianjrosenthal.github.io. Rerun Deploy Pages from Actions after saving the domain. Enable Enforce HTTPS once the certificate is ready.
+## Run it locally
 
-If a push fails after a successful local commit, resolve the Git error and push that commit. Check its Actions run before clearing the retained draft. A deployment failure can be inspected and retried from Actions.
+Needs PHP 8.1+ (`pdo_mysql`, `mbstring`) and MySQL.
+
+```bash
+mysql -e 'CREATE DATABASE mathpuzzles_brianrosenthal CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci'
+mysql mathpuzzles_brianrosenthal < www/schema.sql
+mysql mathpuzzles_brianrosenthal < deploy/seed-eve.sql     # Eve's site and her four puzzles
+cp www/config.local.php.example www/config.local.php       # then fill in the DB credentials
+php -S localhost:8080 -t www deploy/dev-router.php
+```
+
+Sign in at <http://localhost:8080/login.php> as `brian.rosenthal@gmail.com`
+with the password `mathpuzzles`, and change it (profile menu → Change
+Password). Eve's account has no email yet: open Admin → Users → Eve, enter
+her email, save, then click *Re-send Account Activation*.
+
+For the puzzle writer locally, set `CLAUDE_BIN` to the output of `which claude`.
+
+To see a site as its custom domain would serve it, set the domain in Site
+settings and send that hostname: `curl -H 'Host: puzzles.example.org' localhost:8080/`.
+
+## Tests
+
+```bash
+php unit-tests/tools/phpunit.phar -c unit-tests/phpunit.xml
+```
+
+The tests drop and recreate `<DB_NAME>_test` from `www/schema.sql` on every
+run; the real database is never touched.
+
+## Where things are
+
+- `www/` — the web root. `index.php` and `public_site.php` are the public
+  router; `lib/SiteResolver.php` decides whose site a request is for,
+  `lib/SitePages.php` and `lib/SiteUI.php` render it, `site.css` styles it.
+  `manage/` is the authoring area, `admin/` the admin area, and
+  `lib/*Management.php` hold all the SQL.
+- `www/schema.sql` — the complete current schema. When the database changes,
+  update it **and** add a migration in `www/db_migrations/`.
+- `content/eve/` — the puzzles of the original static site, as Markdown.
+  `deploy/build-seed.php` turns them into `deploy/seed-eve.sql`.
+- `www/lib/puzzlegen/` — the puzzle writer: `generate_puzzle.py` and the
+  instructions it gives Claude (`prompt.md`). `lib/PuzzleGenerationManagement.php`
+  runs it as a background job.
+- `deploy/cloudflare-worker/` — the Worker that serves the subdomains.
+- `docs/deployment.md` — DreamHost, Cloudflare, the puzzle writer and custom domains.

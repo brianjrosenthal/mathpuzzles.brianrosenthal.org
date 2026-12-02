@@ -1,0 +1,377 @@
+<?php
+declare(strict_types=1);
+
+require_once __DIR__ . '/../config.php';
+require_once __DIR__ . '/UserContext.php';
+require_once __DIR__ . '/ActivityLog.php';
+require_once __DIR__ . '/ContentAccess.php';
+require_once __DIR__ . '/UserManagement.php';
+require_once __DIR__ . '/SiteManagement.php';
+require_once __DIR__ . '/PuzzleManagement.php';
+
+/**
+ * The "Write me a puzzle" button: asks Claude for a draft puzzle and saves it
+ * as a draft on the child's site. All SQL for puzzle_generations lives here.
+ *
+ * Writing a puzzle takes a minute or two, longer than a web request should
+ * last, so it runs as a background job:
+ *
+ *   start()    records the job, writes a briefing file and launches
+ *              lib/puzzlegen/generate_puzzle.py, which calls `claude -p`;
+ *   refresh()  is polled by the waiting page; once the script has written its
+ *              result file the puzzle is imported as a draft (or the job is
+ *              marked failed) and the files are removed.
+ *
+ * The Python script never touches the database. Job files live in
+ * PUZZLEGEN_WORK_DIR (default logs/puzzlegen/, which the web server refuses to
+ * serve). Configuration is in config.local.php: CLAUDE_BIN (empty = the
+ * feature is off), PYTHON_BIN, PUZZLEGEN_MODEL, PUZZLEGEN_ENV,
+ * PUZZLEGEN_DAILY_LIMIT.
+ */
+final class PuzzleGenerationManagement {
+
+    public const STATUS_RUNNING = 'running';
+    public const STATUS_IMPORTING = 'importing';
+    public const STATUS_DONE = 'done';
+    public const STATUS_FAILED = 'failed';
+
+    public const MAX_FOCUS_CHARS = 200;
+    public const DEFAULT_DAILY_LIMIT = 10;
+    /** A job with no result after this many seconds is given up on. */
+    public const STALE_AFTER_SECONDS = 1200;
+    /** How many of the site's newest puzzles the briefing quotes in full. */
+    private const RECENT_IN_FULL = 3;
+
+    /** @var ?callable(array):void replaces the real launch in unit tests */
+    private static $launcherForTesting = null;
+    private static ?string $workDirForTesting = null;
+
+    private static function pdo(): PDO {
+        return pdo();
+    }
+
+    private static function log(?UserContext $ctx, string $action, array $meta): void {
+        try {
+            ActivityLog::log($ctx, $action, $meta);
+        } catch (\Throwable $e) {
+            // Best-effort logging; never disrupt the main flow.
+        }
+    }
+
+    // ---- configuration ------------------------------------------------------
+
+    private static function config(string $name, $default) {
+        return defined($name) ? constant($name) : $default;
+    }
+
+    /** True when the server is set up to write puzzles (CLAUDE_BIN is configured). */
+    public static function isEnabled(): bool {
+        return self::$launcherForTesting !== null || trim((string)self::config('CLAUDE_BIN', '')) !== '';
+    }
+
+    public static function dailyLimit(): int {
+        return max(1, (int)self::config('PUZZLEGEN_DAILY_LIMIT', self::DEFAULT_DAILY_LIMIT));
+    }
+
+    public static function workDir(): string {
+        $dir = self::$workDirForTesting ?? (string)self::config('PUZZLEGEN_WORK_DIR', '');
+        return rtrim($dir !== '' ? $dir : __DIR__ . '/../logs/puzzlegen', '/');
+    }
+
+    /** For unit tests: run $launcher($job) instead of starting Python, and keep job files in $workDir. */
+    public static function setLauncherForTesting(?callable $launcher, ?string $workDir = null): void {
+        self::$launcherForTesting = $launcher;
+        self::$workDirForTesting = $workDir;
+    }
+
+    /** @return array{brief:string,result:string,log:string} */
+    public static function jobFiles(int $id): array {
+        $base = self::workDir() . '/job-' . $id;
+        return ['brief' => $base . '.brief.json', 'result' => $base . '.result.json', 'log' => $base . '.log'];
+    }
+
+    // ---- lookups --------------------------------------------------------------
+
+    public static function findById(int $id): ?array {
+        $st = self::pdo()->prepare(
+            'SELECT g.*, TIMESTAMPDIFF(SECOND, g.created_at, NOW()) AS age_seconds
+             FROM puzzle_generations g WHERE g.id = ? LIMIT 1'
+        );
+        $st->execute([$id]);
+        return $st->fetch() ?: null;
+    }
+
+    /** The job still being written for this user's site, if any. */
+    public static function findRunningForUser(int $userId): ?array {
+        $st = self::pdo()->prepare(
+            "SELECT id FROM puzzle_generations WHERE user_id = ? AND status IN ('running', 'importing')
+             ORDER BY id DESC LIMIT 1"
+        );
+        $st->execute([$userId]);
+        $id = $st->fetchColumn();
+        return $id === false ? null : self::findById((int)$id);
+    }
+
+    /** How many puzzles were asked for on this user's site in the last 24 hours. */
+    public static function countRecentForUser(int $userId): int {
+        $st = self::pdo()->prepare(
+            'SELECT COUNT(*) FROM puzzle_generations WHERE user_id = ? AND created_at > NOW() - INTERVAL 1 DAY'
+        );
+        $st->execute([$userId]);
+        return (int)$st->fetchColumn();
+    }
+
+    /**
+     * What the writer is told: whose site it is, what was asked for, and the
+     * puzzles already there (drafts included, so a draft is not repeated).
+     */
+    public static function buildBrief(int $userId, string $focus): array {
+        $site = SiteManagement::findByUserId($userId);
+        $owner = UserManagement::findById($userId);
+        $puzzles = PuzzleManagement::listForUser($userId, true);
+        // listForUser puts drafts first; the briefing wants newest first overall.
+        usort($puzzles, static fn(array $a, array $b): int => strcmp((string)$b['created_at'], (string)$a['created_at']) ?: ((int)$b['id'] <=> (int)$a['id']));
+
+        $earlier = [];
+        $recent = [];
+        foreach ($puzzles as $i => $p) {
+            $earlier[] = [
+                'title' => (string)$p['title'],
+                'topics' => PuzzleManagement::topicsOf($p),
+                'difficulty' => (int)$p['difficulty'],
+                'teaser' => (string)$p['teaser'],
+            ];
+            if ($i < self::RECENT_IN_FULL) {
+                $md = '# ' . $p['title'] . "\n\n" . trim((string)$p['question_markdown']);
+                foreach (['hint_markdown' => 'Hint', 'solution_markdown' => 'Solution', 'further_markdown' => 'Go further'] as $col => $heading) {
+                    if (trim((string)$p[$col]) !== '') {
+                        $md .= "\n\n## " . $heading . "\n\n" . trim((string)$p[$col]);
+                    }
+                }
+                $recent[] = $md;
+            }
+        }
+        return [
+            'site_title' => (string)($site['title'] ?? ''),
+            'author' => (string)($owner['first_name'] ?? ''),
+            'focus' => $focus,
+            'earlier' => $earlier,
+            'recent' => $recent,
+        ];
+    }
+
+    /**
+     * A job as the waiting page needs it: its status, the message to show,
+     * and where to go next once the draft exists (the editor).
+     * @return array{status:string,message:string,redirect:?string}
+     */
+    public static function statusFor(array $job): array {
+        $status = (string)$job['status'];
+        $redirect = null;
+        $message = (string)($job['message'] ?? '');
+        if ($status === self::STATUS_DONE) {
+            if (!empty($job['puzzle_id'])) {
+                $note = 'Here is a draft. Solve it yourself, change anything you like, then publish it.'
+                      . ($message !== '' ? ' ' . $message : '');
+                $redirect = '/manage/puzzle_edit.php?id=' . (int)$job['puzzle_id'] . '&msg=' . urlencode($note);
+            } else {
+                // The draft was made and has since been deleted.
+                $redirect = '/manage/?user_id=' . (int)$job['user_id'];
+            }
+        } elseif ($status === self::STATUS_FAILED && $message === '') {
+            $message = 'The puzzle could not be written. Please try again.';
+        }
+        return ['status' => $status === self::STATUS_IMPORTING ? self::STATUS_RUNNING : $status, 'message' => $message, 'redirect' => $redirect];
+    }
+
+    // ---- writes ---------------------------------------------------------------
+
+    /**
+     * Start writing a puzzle for $userId's site. $focus is what it should be
+     * about ('' = the writer chooses). Returns the job id to poll with
+     * refresh(). Throws InvalidArgumentException with a message fit for the
+     * page when the request cannot be accepted.
+     */
+    public static function start(?UserContext $ctx, int $userId, string $focus): int {
+        ContentAccess::assertCanEdit($ctx, $userId);
+        if (!self::isEnabled()) {
+            throw new InvalidArgumentException('The puzzle writer is not set up on this server.');
+        }
+        if (SiteManagement::findByUserId($userId) === null) {
+            throw new InvalidArgumentException('Create the site first.');
+        }
+        $focus = trim(preg_replace('/\s+/u', ' ', $focus) ?? '');
+        if (mb_strlen($focus) > self::MAX_FOCUS_CHARS) {
+            throw new InvalidArgumentException('Say what the puzzle should be about in ' . self::MAX_FOCUS_CHARS . ' characters or fewer.');
+        }
+
+        // Settle anything left over (a finished or abandoned job) before counting.
+        $running = self::findRunningForUser($userId);
+        if ($running !== null) {
+            $running = self::refresh($ctx, (int)$running['id']);
+            if (in_array($running['status'], [self::STATUS_RUNNING, self::STATUS_IMPORTING], true)) {
+                throw new InvalidArgumentException('A puzzle is already being written. Give it a minute.');
+            }
+        }
+        if (self::countRecentForUser($userId) >= self::dailyLimit()) {
+            throw new InvalidArgumentException('That is ' . self::dailyLimit() . ' puzzles asked for in a day, which is the limit. Try again tomorrow, or write one yourself.');
+        }
+
+        $model = trim((string)self::config('PUZZLEGEN_MODEL', ''));
+        $st = self::pdo()->prepare(
+            'INSERT INTO puzzle_generations (user_id, requested_by_user_id, requested_focus, status, model)
+             VALUES (?, ?, ?, ?, ?)'
+        );
+        $st->execute([$userId, $ctx->id, $focus, self::STATUS_RUNNING, $model]);
+        $id = (int)self::pdo()->lastInsertId();
+        self::log($ctx, 'puzzle_generation.start', ['generation_id' => $id, 'user_id' => $userId, 'focus' => $focus]);
+
+        try {
+            $dir = self::workDir();
+            if (!is_dir($dir) && !@mkdir($dir, 0700, true) && !is_dir($dir)) {
+                throw new RuntimeException('Cannot create ' . $dir);
+            }
+            $files = self::jobFiles($id);
+            $brief = json_encode(self::buildBrief($userId, $focus), JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR);
+            if (file_put_contents($files['brief'], $brief) === false) {
+                throw new RuntimeException('Cannot write ' . $files['brief']);
+            }
+            self::launch(['id' => $id, 'model' => $model] + $files);
+        } catch (\Throwable $e) {
+            self::finish($ctx, $id, self::STATUS_FAILED, null, 'The puzzle writer could not be started.', $e->getMessage());
+            throw new RuntimeException('The puzzle writer could not be started. Please tell an admin.');
+        }
+        return $id;
+    }
+
+    /**
+     * Bring a job up to date and return its row (see findById()). When the
+     * script has finished, this imports the puzzle as a draft on the site;
+     * a job with no result after STALE_AFTER_SECONDS is marked failed. Safe to
+     * call repeatedly and from two requests at once.
+     */
+    public static function refresh(?UserContext $ctx, int $id): array {
+        $job = self::findById($id);
+        if ($job === null) {
+            throw new RuntimeException('That puzzle request does not exist.');
+        }
+        $userId = (int)$job['user_id'];
+        ContentAccess::assertCanEdit($ctx, $userId);
+        if ($job['status'] !== self::STATUS_RUNNING) {
+            return $job;
+        }
+
+        $files = self::jobFiles($id);
+        if (!is_file($files['result'])) {
+            if ((int)$job['age_seconds'] > self::STALE_AFTER_SECONDS) {
+                self::finish($ctx, $id, self::STATUS_FAILED, null, 'The puzzle writer took too long. Please try again.', 'no result file');
+            }
+            return self::findById($id);
+        }
+
+        // Claim the import, so two polls arriving together make one puzzle.
+        $claim = self::pdo()->prepare('UPDATE puzzle_generations SET status = ? WHERE id = ? AND status = ?');
+        $claim->execute([self::STATUS_IMPORTING, $id, self::STATUS_RUNNING]);
+        if ($claim->rowCount() !== 1) {
+            return self::findById($id);
+        }
+
+        try {
+            $result = json_decode((string)file_get_contents($files['result']), true);
+            if (!is_array($result)) {
+                throw new RuntimeException('The result file is not valid JSON.');
+            }
+            if (empty($result['ok'])) {
+                self::finish($ctx, $id, self::STATUS_FAILED, null, (string)($result['error'] ?? 'The puzzle could not be written. Please try again.'), 'script reported failure');
+            } else {
+                $p = (array)($result['puzzle'] ?? []);
+                $puzzleId = PuzzleManagement::create($ctx, $userId, [
+                    'title' => (string)($p['title'] ?? ''),
+                    'teaser' => (string)($p['teaser'] ?? ''),
+                    'topics' => array_slice(array_map('strval', (array)($p['topics'] ?? [])), 0, PuzzleManagement::MAX_TOPICS),
+                    'difficulty' => (int)($p['difficulty'] ?? PuzzleManagement::MIN_DIFFICULTY),
+                    'question_markdown' => (string)($p['question_markdown'] ?? ''),
+                    'hint_markdown' => (string)($p['hint_markdown'] ?? ''),
+                    'solution_markdown' => (string)($p['solution_markdown'] ?? ''),
+                    'further_markdown' => (string)($p['further_markdown'] ?? ''),
+                    'is_published' => false,
+                ]);
+                self::finish($ctx, $id, self::STATUS_DONE, $puzzleId, (string)($result['check_notes'] ?? ''), !empty($result['checked']) ? 'checked' : 'not checked');
+            }
+        } catch (\Throwable $e) {
+            self::finish($ctx, $id, self::STATUS_FAILED, null, 'The puzzle came out in a shape that could not be saved. Please try again.', $e->getMessage());
+        }
+        return self::findById($id);
+    }
+
+    /**
+     * Close a job. $message is shown to the child (the reason for a failure,
+     * or a note about a finished draft); $detail only goes to the activity log.
+     */
+    private static function finish(?UserContext $ctx, int $id, string $status, ?int $puzzleId, string $message, string $detail): void {
+        $st = self::pdo()->prepare(
+            'UPDATE puzzle_generations SET status = ?, puzzle_id = ?, message = ?, finished_at = NOW() WHERE id = ?'
+        );
+        $st->execute([$status, $puzzleId, mb_substr($message, 0, 1000), $id]);
+        self::log($ctx, $status === self::STATUS_DONE ? 'puzzle_generation.done' : 'puzzle_generation.fail',
+            ['generation_id' => $id, 'puzzle_id' => $puzzleId, 'detail' => mb_substr($detail, 0, 500)]);
+
+        // The log is kept after a failure, for whoever has to find out why.
+        $files = self::jobFiles($id);
+        @unlink($files['brief']);
+        @unlink($files['result']);
+        if ($status === self::STATUS_DONE) {
+            @unlink($files['log']);
+        }
+    }
+
+    // ---- launching the script ---------------------------------------------------
+
+    /** The environment the script (and so `claude`) runs with. */
+    private static function childEnvironment(string $claudeBin): array {
+        // A web server's environment is often nearly empty; claude needs to know
+        // whose it is (HOME and USER) to find its login.
+        $account = function_exists('posix_getpwuid') ? (posix_getpwuid(posix_geteuid()) ?: []) : [];
+        $home = (string)getenv('HOME') ?: (string)($account['dir'] ?? '');
+        $user = (string)getenv('USER') ?: (string)($account['name'] ?? '');
+        $path = array_filter([
+            strpos($claudeBin, '/') !== false ? dirname($claudeBin) : '',
+            (string)getenv('PATH'),
+            '/usr/local/bin:/usr/bin:/bin',
+        ], static fn(string $p): bool => $p !== '');
+        $env = ['HOME' => $home, 'USER' => $user, 'LOGNAME' => $user, 'PATH' => implode(':', $path), 'LANG' => 'en_US.UTF-8'];
+        foreach ((array)self::config('PUZZLEGEN_ENV', []) as $name => $value) {
+            $env[(string)$name] = (string)$value;
+        }
+        return $env;
+    }
+
+    /** Start generate_puzzle.py detached from this request; returns at once. */
+    private static function launch(array $job): void {
+        if (self::$launcherForTesting !== null) {
+            (self::$launcherForTesting)($job);
+            return;
+        }
+        $claude = trim((string)self::config('CLAUDE_BIN', ''));
+        $python = trim((string)self::config('PYTHON_BIN', '')) ?: 'python3';
+        $args = [$python, __DIR__ . '/puzzlegen/generate_puzzle.py', '--brief', $job['brief'], '--out', $job['result'], '--claude', $claude];
+        if ($job['model'] !== '') {
+            $args[] = '--model';
+            $args[] = $job['model'];
+        }
+        // If the script dies without a result (Python missing, a crash before
+        // it starts), leave one saying so, so the job fails now and not after
+        // STALE_AFTER_SECONDS.
+        $fallback = '{"ok":false,"error":"The puzzle writer could not be started. Please tell an admin."}';
+        $inner = implode(' ', array_map('escapeshellarg', $args))
+               . '; [ -f ' . escapeshellarg($job['result']) . ' ] || printf %s ' . escapeshellarg($fallback) . ' > ' . escapeshellarg($job['result']);
+        // nohup + & so the script outlives this request; the shell returns immediately.
+        $cmd = 'nohup sh -c ' . escapeshellarg($inner) . ' > ' . escapeshellarg($job['log']) . ' 2>&1 < /dev/null &';
+        $proc = proc_open($cmd, [0 => ['file', '/dev/null', 'r'], 1 => ['file', '/dev/null', 'w'], 2 => ['file', '/dev/null', 'w']],
+            $pipes, self::workDir(), self::childEnvironment($claude));
+        if (!is_resource($proc)) {
+            throw new RuntimeException('proc_open failed');
+        }
+        proc_close($proc);
+    }
+}
