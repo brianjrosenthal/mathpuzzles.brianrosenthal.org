@@ -102,4 +102,56 @@ final class LeaderboardManagementTest extends TestCase
         $this->assertSame(50, LeaderboardManagement::pointsFor(['difficulty' => 2]));
         $this->assertSame(200, LeaderboardManagement::pointsFor(['difficulty' => 3]));
     }
+
+    public function testZeroingThePointsStartsANewRoundWithoutDeletingAnything(): void
+    {
+        $old = $this->puzzle($this->eve, 'Old', 2);
+        PuzzleAnswerManagement::submit($this->dean, $old, '1');
+        pdo()->exec('UPDATE puzzle_answers SET created_at = NOW() - INTERVAL 1 DAY');
+        $this->assertSame(50, $this->board()['Dean']['points']);
+        $this->assertSame('', LeaderboardManagement::pointsResetAt());
+
+        try {
+            LeaderboardManagement::resetPoints($this->dean);
+            $this->fail('only an admin may zero the points');
+        } catch (RuntimeException $e) {
+            $this->assertSame(50, $this->board()['Dean']['points']);
+        }
+
+        LeaderboardManagement::resetPoints(new UserContext(1, true));
+        $this->assertNotSame('', LeaderboardManagement::pointsResetAt());
+        $board = $this->board();
+        $this->assertSame([0, 0, 0], array_column(LeaderboardManagement::standings(), 'points'), 'everyone back to zero');
+        $this->assertSame(0, $board['Dean']['solved']);
+        $this->assertSame(0, $board['Eve']['solved_by_others'], 'the author bonus goes too');
+
+        // Nothing was deleted.
+        $this->assertTrue(PuzzleAnswerManagement::hasSolved($this->dean->id, $old));
+        $this->assertGreaterThan(0, $board['Dean']['trophies']);
+
+        // Solving the old puzzle again earns nothing; a new one counts.
+        PuzzleAnswerManagement::submit($this->dean, $old, '1');
+        $this->assertSame(0, $this->board()['Dean']['points']);
+        $new = $this->puzzle($this->eve, 'New', 3);
+        PuzzleAnswerManagement::submit($this->dean, $new, '1');
+        PuzzleAnswerManagement::submit($this->nia, $old, '1');      // Nia had never solved the old one: it counts for her
+        $board = $this->board();
+        $this->assertSame(200, $board['Dean']['points']);
+        $this->assertSame(50, $board['Nia']['points']);
+        $this->assertSame(10, $board['Eve']['points'], '5 for each of the two new solves of her puzzles');
+    }
+
+    public function testTeamsStartOverWithThePoints(): void
+    {
+        $admin = new UserContext(1, true);
+        $red = TeamManagement::create($admin, 'Red');
+        TeamManagement::setTeamForUser($admin, $this->dean->id, $red);
+        PuzzleAnswerManagement::submit($this->dean, $this->puzzle($this->eve, 'P', 3), '1');
+        pdo()->exec('UPDATE puzzle_answers SET created_at = NOW() - INTERVAL 1 DAY');
+        $this->assertSame(200, TeamManagement::standings()[0]['points']);
+
+        LeaderboardManagement::resetPoints($admin);
+        $this->assertSame(0, TeamManagement::standings()[0]['points']);
+        $this->assertSame([$this->dean->id => $red], TeamManagement::teamIdsByUser(), 'the teams themselves are untouched');
+    }
 }

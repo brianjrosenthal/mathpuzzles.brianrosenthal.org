@@ -2,6 +2,9 @@
 declare(strict_types=1);
 
 require_once __DIR__ . '/../config.php';
+require_once __DIR__ . '/../settings.php';
+require_once __DIR__ . '/UserContext.php';
+require_once __DIR__ . '/ActivityLog.php';
 
 /**
  * The leaderboard: everyone with a public site, ranked by points. Points are
@@ -17,6 +20,10 @@ require_once __DIR__ . '/../config.php';
  *   - someone else solving one of your puzzles: 5 for you, once per solver
  *     per puzzle.
  *
+ * An admin can zero everyone's points to start a new round (resetPoints()).
+ * Nothing is deleted: the moment of the reset is remembered, and only puzzles
+ * first solved after it count. Solved ticks, explanations and trophies stay.
+ *
  * All SQL for the leaderboard lives here.
  */
 final class LeaderboardManagement {
@@ -25,6 +32,33 @@ final class LeaderboardManagement {
     public const SOLVE_POINTS = [1 => 10, 2 => 50, 3 => 200];
     /** Points to a puzzle's author each time someone else solves it. */
     public const AUTHOR_POINTS = 5;
+
+    /** Settings key holding when points were last zeroed (the database's clock, 'Y-m-d H:i:s'); unset = never. */
+    private const RESET_SETTING = 'points_reset_at';
+
+    /** When points were last zeroed, as the database recorded it, or '' if they never were. */
+    public static function pointsResetAt(): string {
+        return Settings::get(self::RESET_SETTING, '');
+    }
+
+    /**
+     * Zero everyone's points, individuals and so teams too, to start a new
+     * round. Admins only. From now on only puzzles someone solves for the
+     * first time count; what was solved before earns nothing again.
+     */
+    public static function resetPoints(?UserContext $ctx): void {
+        if (!$ctx || !$ctx->admin) {
+            throw new RuntimeException('Admins only');
+        }
+        // The database's own clock, the one puzzle_answers.created_at is stamped with.
+        $now = (string)pdo()->query('SELECT NOW()')->fetchColumn();
+        Settings::set(self::RESET_SETTING, $now);
+        try {
+            ActivityLog::log($ctx, 'leaderboard.reset_points', ['at' => $now]);
+        } catch (\Throwable $e) {
+            // Best-effort logging; never disrupt the main flow.
+        }
+    }
 
     /** What a puzzle is worth to someone who solves it. */
     public static function pointsFor(array $puzzle): int {
@@ -38,10 +72,14 @@ final class LeaderboardManagement {
      *                         site_title:string,points:int,solved:int,solved_by_others:int,trophies:int}>
      */
     public static function standings(): array {
-        // One row per (solver, puzzle) solved, on any site.
-        $solves = "(SELECT DISTINCT a.user_id AS solver_id, a.puzzle_id, p.user_id AS author_id, p.difficulty
+        // One row per (solver, puzzle) solved, on any site, with when it was
+        // first solved; after a reset only solves first made since then count.
+        $since = self::pointsResetAt();
+        $sinceSql = $since !== '' ? ' HAVING MIN(a.created_at) >= ' . pdo()->quote($since) : '';
+        $solves = "(SELECT a.user_id AS solver_id, a.puzzle_id, p.user_id AS author_id, p.difficulty
                     FROM puzzle_answers a JOIN puzzles p ON p.id = a.puzzle_id
-                    WHERE a.is_correct = 1)";
+                    WHERE a.is_correct = 1
+                    GROUP BY a.user_id, a.puzzle_id, p.user_id, p.difficulty$sinceSql)";
         // The same table as SOLVE_POINTS, for the database to add up.
         $worth = 'CASE difficulty';
         foreach (self::SOLVE_POINTS as $stars => $points) {

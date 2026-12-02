@@ -3,6 +3,7 @@
 // team's points. Evaluates to admin/teams_eval.php.
 require_once __DIR__ . '/../partials.php';
 require_once __DIR__ . '/../lib/TeamManagement.php';
+require_once __DIR__ . '/../lib/LeaderboardManagement.php';
 require_once __DIR__ . '/../lib/UserManagement.php';
 require_once __DIR__ . '/../lib/Avatars.php';
 Application::init();
@@ -103,5 +104,20 @@ usort($users, static fn(array $a, array $b): int => strcasecmp($a['first_name'] 
       <div class="actions"><button type="submit" class="button primary">Save teams</button></div>
     </form>
   <?php endif; ?>
+</div>
+<div class="card">
+  <h3>Start a new round</h3>
+  <p>Put everyone, and so every team, back to 0 points.</p>
+  <ul class="small">
+    <li>Nothing is deleted. Puzzles, answers, the ticks on solved puzzles, explanations and trophies all stay.</li>
+    <li>From then on, points come only from puzzles someone solves for the first time. A puzzle they had already solved earns nothing again.</li>
+    <li>It cannot be undone from here.</li>
+  </ul>
+  <?php $resetAt = LeaderboardManagement::pointsResetAt(); ?>
+  <p class="small"><?= $resetAt !== '' ? 'Points were last zeroed on ' . h(date('F j, Y \\a\\t g:i a', strtotime($resetAt))) . ' (server time).' : 'Points have never been zeroed.' ?></p>
+  <form method="post" action="/admin/points_reset_eval.php">
+    <input type="hidden" name="csrf" value="<?=h(csrf_token())?>">
+    <button type="submit" class="button danger" data-confirm="Put everyone back to 0 points and start a new round? This cannot be undone.">Zero out the points</button>
+  </form>
 </div>
 <?php footer_html(); ?>
