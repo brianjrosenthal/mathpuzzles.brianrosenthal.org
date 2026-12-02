@@ -59,7 +59,9 @@ The server is laid out like the other sites:
 | `~/scarsdalemath.com.old/` | The web root as it was before the last deploy. |
 | `~/deploy/scarsdalemath.com.deploy.log` | Webhook and deploy output. |
 
-`deploy/scarsdalemath.com.sh` does the whole deploy: it pulls the clone,
+`deploy/scarsdalemath.com.sh` does the whole deploy: it makes the clone mirror
+GitHub exactly (anything edited or added in the clone by hand is discarded,
+so make changes on your own computer and push them),
 builds a fresh web root from `www/` plus the secrets config, and swaps it into
 place. It stops before touching the live site if the config is missing or
 broken. Only `logs/` (the app's logs and the puzzle writer's job files),

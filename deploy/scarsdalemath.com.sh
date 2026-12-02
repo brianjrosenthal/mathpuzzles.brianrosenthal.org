@@ -2,7 +2,8 @@
 #
 # Deploy scarsdalemath.com from the git clone to the live web root.
 #
-#   1. fast-forward the clone in $REPO_DIR
+#   1. make the clone in $REPO_DIR mirror GitHub exactly; anything changed or
+#      added in it by hand is discarded
 #   2. build a fresh web root from the clone's www/ plus config.local.php from $SECRETS_DIR
 #   3. move the current web root to $OLD_ROOT (replacing whatever was there)
 #      and swap the fresh one into place
@@ -76,9 +77,19 @@ php -r 'require $argv[1]; exit(defined("WEBHOOK_SECRET") && WEBHOOK_SECRET !== "
 # ---- 1. update the clone, then carry on as the script in the revision just pulled ----
 if [ -z "${DEPLOY_PULLED:-}" ]; then
     log "updating $REPO_DIR ($BRANCH)"
+    # Make the clone mirror GitHub exactly. Whatever was changed in it by hand
+    # is discarded: edits and chmods of tracked files, local commits, and
+    # stray files that are not in the repository. (Files .gitignore names are
+    # left alone; the secrets directory is outside the clone and never touched.)
+    CHANGED="$(git -C "$REPO_DIR" status --porcelain)"
+    if [ -n "$CHANGED" ]; then
+        echo "WARNING: discarding local changes in the clone (make real changes on your own computer and push them):" >&2
+        printf '%s\n' "$CHANGED" >&2
+    fi
     git -C "$REPO_DIR" fetch --quiet --prune origin
-    git -C "$REPO_DIR" checkout --quiet "$BRANCH"
-    git -C "$REPO_DIR" pull --ff-only --quiet origin "$BRANCH"
+    git -C "$REPO_DIR" checkout --quiet --force "$BRANCH"
+    git -C "$REPO_DIR" reset --quiet --hard "origin/$BRANCH"
+    git -C "$REPO_DIR" clean --quiet -fd
     SELF="$REPO_DIR/deploy/scarsdalemath.com.sh"
     [ -f "$SELF" ] || die "the clone has no deploy/scarsdalemath.com.sh"
     bash -n "$SELF" || die "deploy/scarsdalemath.com.sh in the new revision has a syntax error"
@@ -86,15 +97,6 @@ if [ -z "${DEPLOY_PULLED:-}" ]; then
     DEPLOY_PULLED=1 exec /bin/bash "$SELF"
 fi
 REV="$(git -C "$REPO_DIR" rev-parse --short HEAD)"
-
-# deploy/deploy.sh was the first deploy script: a hand-made copy of an example,
-# never tracked by git, so pulls leave it behind. It does not install
-# config.local.php. Remove it so it cannot be run by mistake.
-if [ -f "$REPO_DIR/deploy/deploy.sh" ] && ! git -C "$REPO_DIR" ls-files --error-unmatch deploy/deploy.sh >/dev/null 2>&1; then
-    rm -f "$REPO_DIR/deploy/deploy.sh"
-    log "removed the obsolete deploy/deploy.sh from the clone (use deploy/scarsdalemath.com.sh)"
-fi
-log "clone is at $REV"
 
 php -l "$REPO_DIR/www/config.php" >/dev/null || die "www/config.php in $REV has a syntax error"
 php -l "$REPO_DIR/www/gitwebhook.php" >/dev/null || die "www/gitwebhook.php in $REV has a syntax error"
