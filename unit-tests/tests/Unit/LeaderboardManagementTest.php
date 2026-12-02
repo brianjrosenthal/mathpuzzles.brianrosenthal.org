@@ -45,7 +45,7 @@ final class LeaderboardManagementTest extends TestCase
         $this->assertSame(['Dean', 'Eve'], array_column(LeaderboardManagement::standings(), 'first_name'), 'a hidden site is not shown');
     }
 
-    public function testPointsForSolvingOthersPuzzlesByDifficultyAndForBeingSolved(): void
+    public function testPointsForSolvingPuzzlesOnAnySiteByDifficultyAndForBeingSolved(): void
     {
         $easy = $this->puzzle($this->eve, 'Easy', 1);
         $hard = $this->puzzle($this->eve, 'Hard', 3);
@@ -55,21 +55,32 @@ final class LeaderboardManagementTest extends TestCase
         PuzzleAnswerManagement::submit($this->dean, $hard, '1');     // Dean +200, Eve +5
         PuzzleAnswerManagement::submit($this->dean, $hard, 'one');   // again: nothing more
         PuzzleAnswerManagement::submit($this->dean, $hard, '7');     // a wrong try: nothing
-        PuzzleAnswerManagement::submit($this->dean, $deans, '1');    // his own: nothing
+        PuzzleAnswerManagement::submit($this->dean, $deans, '1');    // his own puzzle: Dean +50, no author bonus
         PuzzleAnswerManagement::submit($this->nia, $deans, '1');     // Nia +50, Dean +5
         PuzzleAnswerManagement::submit($this->nia, $easy, '2');      // wrong: nothing
+        PuzzleAnswerManagement::submit($this->eve, $easy, '1');      // her own: Eve +10
 
         $board = $this->board();
-        $this->assertSame(215, $board['Dean']['points']);
-        $this->assertSame(2, $board['Dean']['solved'], 'other people\'s puzzles only');
-        $this->assertSame(1, $board['Dean']['solved_by_others']);
+        $this->assertSame(265, $board['Dean']['points'], '10 + 200 + 50 for his own + 5 from Nia');
+        $this->assertSame(3, $board['Dean']['solved'], 'his own puzzle counts as solved');
+        $this->assertSame(1, $board['Dean']['solved_by_others'], 'solving your own is not being solved by someone else');
         $this->assertSame(50, $board['Nia']['points']);
-        $this->assertSame(10, $board['Eve']['points']);
+        $this->assertSame(20, $board['Eve']['points'], '10 for her own + 5 + 5 from Dean');
         $this->assertSame(2, $board['Eve']['solved_by_others']);
 
         $this->assertSame(['Dean', 'Nia', 'Eve'], array_column(LeaderboardManagement::standings(), 'first_name'));
         $this->assertSame([1, 2, 3], array_column(LeaderboardManagement::standings(), 'rank'));
         $this->assertGreaterThan(0, $board['Dean']['trophies']);
+    }
+
+    public function testSomeoneWhoOnlySolvesTheirOwnPuzzlesStillScores(): void
+    {
+        $a = $this->puzzle($this->eve, 'A', 1);
+        $b = $this->puzzle($this->eve, 'B', 2);
+        PuzzleAnswerManagement::submit($this->eve, $a, '1');
+        PuzzleAnswerManagement::submit($this->eve, $b, '1');
+        $this->assertSame(60, $this->board()['Eve']['points']);
+        $this->assertSame(2, $this->board()['Eve']['solved']);
     }
 
     public function testTiesShareARankAndDeletingAPuzzleTakesItsPointsAway(): void

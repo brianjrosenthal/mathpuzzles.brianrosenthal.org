@@ -56,11 +56,9 @@ if (!$result['correct']) {
     ], 'wrong');
 }
 
-// Leaderboard points: only for the first solve of someone else's puzzle.
+// Leaderboard points: for the first time this reader solves this puzzle.
 $solvedPuzzle = (array)PuzzleManagement::findById($puzzleId);
-$earned = $result['first_time'] && (int)($solvedPuzzle['user_id'] ?? 0) !== $ctx->id
-    ? ' +' . LeaderboardManagement::pointsFor($solvedPuzzle) . ' points'
-    : '';
+$earned = $result['first_time'] ? ' +' . LeaderboardManagement::pointsFor($solvedPuzzle) . ' points' : '';
 
 // Trophies for a reader without JavaScript are celebrated on the page they land on.
 if (!$wantsJson && $result['trophies'] !== []) {

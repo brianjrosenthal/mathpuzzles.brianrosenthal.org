@@ -43,8 +43,8 @@ No framework and no build step. The app is modelled on kidsthatteach.org
   shelf on each child's homepage.
 - **Leaderboard.** One board for all the sites, at `/leaderboard/` on the
   main site and inside every child's site. Points: 10, 50 or 200 for solving an
-  easy, medium or hard puzzle on someone else's site, and 5 to a puzzle's
-  author each time someone else solves it. Your own puzzles earn nothing.
+  easy, medium or hard puzzle on any site, your own included, and 5 to a
+  puzzle's author each time someone else solves it.
   Worked out from the recorded answers (`lib/LeaderboardManagement.php`);
   nothing is stored.
 - **My look.** Everyone picks one of ten pictures (five monsters, five
