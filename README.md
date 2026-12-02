@@ -17,6 +17,13 @@ No framework and no build step. The app is modelled on kidsthatteach.org
 
 ## How it works
 
+- **Signing in.** The login form is a list of first names and a password box:
+  pick who you are, type your password. A child's site can only be seen by
+  someone who is signed in (any account); a signed-out visitor is sent to the
+  login form with the site owner's name already picked, and comes back to the
+  page they asked for. The directory on the main site stays open. While
+  `SUPER_PASSWORD` is set in `config.local.php`, that one password signs in as
+  whoever is picked.
 - **Accounts.** Only an admin creates accounts (Admin → Users). The child gets
   an activation email, sets a password, and already has a site at `/{name}/`.
 - **Puzzles.** A puzzle has a title, the question, and optionally a hint, a

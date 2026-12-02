@@ -198,4 +198,19 @@ final class UserManagementTest extends TestCase
         $this->expectException(RuntimeException::class);
         UserManagement::deleteUser($this->adminCtx, $this->adminCtx->id);
     }
+
+    public function testListForLoginIsByFirstNameWithInitialsOnlyWhereNamesClash(): void
+    {
+        test_reset_all();
+        test_seed_admin();                                   // Admin User
+        test_seed_user('eve@example.com', 'Eve');            // Eve User
+        test_seed_user('dean@example.com', 'Dean');
+        pdo()->exec("INSERT INTO users (first_name, last_name, email, password_hash) VALUES ('Eve', 'Stone', NULL, '')");
+
+        $labels = array_column(UserManagement::listForLogin(), 'label');
+        $this->assertSame(['Admin', 'Dean', 'Eve S.', 'Eve U.'], $labels);
+        foreach (UserManagement::listForLogin() as $person) {
+            $this->assertSame(['id', 'label'], array_keys($person), 'nothing but a name leaves the database for the login form');
+        }
+    }
 }

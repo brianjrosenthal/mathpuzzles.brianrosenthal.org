@@ -18,7 +18,8 @@ require_once __DIR__ . '/PuzzleGenerationManagement.php';
  * at /, a 404 anywhere else. Called by public_site.php and index.php.
  *
  * Visibility: a site's pages (the feed included) need a signed-in user, any
- * user. Drafts are shown only to the owner (or an admin), with a Draft badge, plus an owner bar whose actions are specific
+ * user. Drafts are shown only to the owner (or an admin), with a Draft badge,
+ * plus an owner bar whose actions are specific
  * to the page being viewed.
  */
 final class SitePages {

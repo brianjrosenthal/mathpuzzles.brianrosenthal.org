@@ -84,7 +84,8 @@ does not apply database migrations; it lists the pending ones at the end.
    - `SITE_SUBDOMAINS` — leave `false` for now.
    - `SMTP_*` — needed for the activation and password-reset emails.
    - `REMEMBER_TOKEN_KEY` — another long random string.
-   - `SUPER_PASSWORD` — leave `''`.
+   - `SUPER_PASSWORD` — a password that signs in as anyone picked on the login
+     form, admins included. Set it only while you want that; `''` turns it off.
    - `ANTHROPIC_API_KEY` — see step 6; leave empty until then.
 2. **Schema and Eve's puzzles**, from the checkout:
 
@@ -101,8 +102,8 @@ does not apply database migrations; it lists the pending ones at the end.
 
    If the panel's web directory is not `~/scarsdalemath.com`, name it:
    `WEB_ROOT=~/other-dir bash ~/deploy/scarsdalemath.com/deploy/scarsdalemath.com.sh`.
-4. **Sign in** at `https://scarsdalemath.com/login.php` with the seeded admin
-   account (the one `www/schema.sql` creates; password `mathpuzzles`) and
+4. **Sign in** at `https://scarsdalemath.com/login.php`: pick the seeded admin
+   (Brian) from the list of names, password `mathpuzzles`, and
    change the password straight away (profile menu → Change Password). Check
    Admin → Settings: *Site URL* must be `https://scarsdalemath.com`, because
    the links in emails use it.
@@ -110,7 +111,9 @@ does not apply database migrations; it lists the pending ones at the end.
    *Re-send Account Activation*. She sets her password from the email.
 
 `https://scarsdalemath.com/` now lists the sites and
-`https://scarsdalemath.com/eve/` is Eve's.
+`https://scarsdalemath.com/eve/` is Eve's. A child's site asks visitors to
+sign in first (pick a name, type the password); only the list of sites is
+open to everyone.
 
 ## 4. Cloudflare: the subdomain Worker
 
@@ -234,12 +237,13 @@ a release goes wrong, the previous web root is in `~/scarsdalemath.com.old/`.
 
 - `https://scarsdalemath.com/` lists the sites; each link opens the child's
   subdomain.
-- `https://eve.scarsdalemath.com/`, `/puzzles/`, `/about/` and `/rss.xml` load.
+- Signed out, `https://eve.scarsdalemath.com/` sends you to the login form with
+  Eve's name picked. Signed in, it, `/puzzles/`, `/about/` and `/rss.xml` load.
 - `/config.local.php`, `/schema.sql`, `/DEPLOYED`, `/lib/SiteUI.php` and
   `/logs/puzzlegen/` are refused (403).
 - Sign in on the main site, open Eve's subdomain: the dark owner bar appears
   with *+ New puzzle*.
-- Save a draft: it is a 404 for a signed-out visitor until published.
+- Save a draft: another signed-in user gets a 404 for it until it is published.
 - *Write me a puzzle* publishes a puzzle with a hint and no solution.
 
 ## A self-managed server instead

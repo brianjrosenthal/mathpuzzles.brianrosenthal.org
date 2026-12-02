@@ -32,8 +32,9 @@ define('SUBDOMAIN_PROXY_KEY', '');
 // reachable at MAIN_HOST/{slug}/ either way. Keep false for local development.
 define('SITE_SUBDOMAINS', false);
 
-// A password that signs in as any user — for testing only. Leave empty ('')
-// to disable, and disable it in production once testing is done.
+// A password that signs in as any user: on the login form, pick anyone's name
+// and type this. That includes the admin accounts, so whoever knows it can do
+// everything. Leave empty ('') to disable.
 define('SUPER_PASSWORD', '');
 
 // SMTP configuration (e.g., Gmail with App Password). Used for the account
