@@ -1,6 +1,7 @@
 <?php
 // "My look": pick the picture that stands for you and your site's colours.
-// Evaluates to profile/look_eval.php. Someone signing in for the first time
+// Someone who has no site yet gets one when they save. Evaluates to
+// profile/look_eval.php. Someone signing in for the first time
 // is sent here before anything else (login_eval.php), with ?welcome=1.
 require_once __DIR__ . '/../partials.php';
 require_once __DIR__ . '/../lib/ManageUI.php';
@@ -33,12 +34,10 @@ header_html('My look');
       <?= ManageUI::avatarPickerHtml((string)($me['avatar'] ?? '')) ?>
     </div>
 
-    <?php if ($site): ?>
-      <div class="stack" style="gap:8px">
-        <label style="margin:0">Your site's colours</label>
-        <?= ManageUI::schemePickerHtml((string)$site['accent_color']) ?>
-      </div>
-    <?php endif; ?>
+    <div class="stack" style="gap:8px">
+      <label style="margin:0">Your site's colours<?php if (!$site): ?> <span class="hint">your own puzzle site is made for you when you save</span><?php endif; ?></label>
+      <?= ManageUI::schemePickerHtml($site ? (string)$site['accent_color'] : SiteManagement::DEFAULT_ACCENT) ?>
+    </div>
 
     <div class="actions">
       <button type="submit" class="button primary"><?= $welcome ? "That's me!" : 'Save my look' ?></button>
