@@ -415,8 +415,15 @@ body.auth {
 }
 
 /* ===== "Write me a puzzle" (ManageUI::generateFormHtml, puzzle_generate.php) ===== */
-.generate-form { display: flex; gap: 10px; align-items: flex-end; flex-wrap: wrap; }
-.generate-form label { flex: 1 1 260px; margin: 0; }
+.level-picker { display: flex; gap: 10px; flex-wrap: wrap; border: 0; padding: 0; margin: 0; }
+.level-picker legend { font-weight: 600; padding: 0; margin-bottom: 6px; }
+.level-option { position: relative; cursor: pointer; margin: 0; flex: 1 1 120px; }
+.level-option input { position: absolute; opacity: 0; width: 0; height: 0; }
+.level-option span { display: block; text-align: center; padding: 10px 8px; border: 2px solid var(--color-border, #d9d2c7); border-radius: 12px; line-height: 1.35; }
+.level-option small { font-weight: 400; color: var(--color-ink-muted); }
+.level-option:hover span { border-color: var(--color-primary); }
+.level-option input:checked + span { border-color: var(--color-primary); background: var(--color-primary-soft); }
+.level-option input:focus-visible + span { box-shadow: 0 0 0 3px var(--color-primary-soft); }
 .generate-wait { text-align: center; padding-block: 32px; }
 .generate-wait .actions { justify-content: center; }
 .generate-spinner { font-size: 2.4rem; margin: 8px 0 0; color: var(--color-primary); animation: generate-spin 2.4s linear infinite; display: inline-block; }

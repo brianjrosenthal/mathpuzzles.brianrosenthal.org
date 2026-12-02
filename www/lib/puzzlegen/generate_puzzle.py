@@ -481,9 +481,10 @@ def main():
     args = ap.parse_args()
 
     api_key = os.environ.get("ANTHROPIC_API_KEY", "").strip()
+    effort = {"now": API_EFFORT[DEFAULT_LEVEL]}    # set from the briefing's level once it is read
     if api_key:
         log("using the Claude API (%s)" % (args.model or DEFAULT_API_MODEL))
-        ask = lambda prompt: run_api(api_key, args.model, prompt, args.timeout)
+        ask = lambda prompt: run_api(api_key, args.model, prompt, args.timeout, effort["now"])
     else:
         log("using the Claude CLI (%s)" % (args.claude or "claude"))
         ask = lambda prompt: run_claude(args.claude or "claude", args.model, prompt, args.timeout)
@@ -491,6 +492,8 @@ def main():
     try:
         with open(args.brief, encoding="utf-8") as f:
             brief = json.load(f)
+        effort["now"] = API_EFFORT[level_of(brief)]
+        log("level %s, topic %s" % (level_of(brief), brief.get("topic") or "(writer's choice)"))
         puzzle, checked = generate(brief, ask)
         result = {"ok": True, "puzzle": puzzle, "checked": checked}
     except GenerationError as e:

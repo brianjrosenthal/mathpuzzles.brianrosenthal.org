@@ -243,7 +243,8 @@ final class SiteUI {
     public static function puzzleArticleHtml(array $puzzle, ?array $answering = null): string {
         $topics = PuzzleManagement::topicsOf($puzzle);
         $html = '<article class="puzzle">';
-        $html .= '<div class="meta">' . self::h(implode(' · ', $topics)) . self::starsHtml((int)$puzzle['difficulty']) . '</div>';
+        $html .= '<div class="meta">' . self::h(implode(' · ', $topics)) . self::starsHtml((int)$puzzle['difficulty'])
+               . ' <span class="level">' . self::h(PuzzleManagement::DIFFICULTY_LABELS[(int)$puzzle['difficulty']] ?? '') . '</span></div>';
         $html .= '<h1>' . self::h($puzzle['title'])
                . (empty($puzzle['is_published']) ? ' <span class="badge-draft">Draft</span>' : '') . '</h1>';
         $html .= self::proseHtml((string)$puzzle['question_markdown'], 'puzzle-question');

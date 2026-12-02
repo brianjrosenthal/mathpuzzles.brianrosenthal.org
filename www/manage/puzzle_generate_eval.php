@@ -16,7 +16,12 @@ $target = ManageUI::targetUser($_POST['user_id'] ?? null);
 $userId = (int)$target['id'];
 
 try {
-    $id = PuzzleGenerationManagement::start(UserContext::getLoggedInUserContext(), $userId, (string)($_POST['focus'] ?? ''));
+    $id = PuzzleGenerationManagement::start(
+        UserContext::getLoggedInUserContext(), $userId,
+        (string)($_POST['focus'] ?? ''),
+        (string)($_POST['level'] ?? PuzzleGenerationManagement::DEFAULT_LEVEL),
+        (string)($_POST['topic'] ?? '')
+    );
     header('Location: /manage/puzzle_generate.php?id=' . $id);
 } catch (Throwable $e) {
     // A job already under way is not an error worth a red box: go and wait for it.

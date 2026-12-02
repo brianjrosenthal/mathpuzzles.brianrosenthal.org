@@ -179,7 +179,7 @@ Nothing has to be installed: the script uses only Python's standard library
    define('ANTHROPIC_API_KEY', 'sk-ant-...');
    define('PUZZLEGEN_MODEL', '');         // '' = claude-opus-5-5
    define('PYTHON_BIN', 'python3');
-   define('PUZZLEGEN_DAILY_LIMIT', 10);   // per site, per 24 hours
+   define('PUZZLEGEN_DAILY_LIMIT', 30);   // per site, per 24 hours
    ```
 
 3. **Try it**: My Puzzles → *Write me a puzzle*, optionally saying what sort

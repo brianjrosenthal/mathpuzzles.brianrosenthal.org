@@ -35,7 +35,7 @@ header_html('Writing a puzzle');
   <?php endif; ?>
   <p id="generate-text" class="<?= $failed ? 'error' : '' ?>"><?= $failed
       ? h($state['message'])
-      : 'This usually takes a minute or two: the puzzle is written, then solved again from scratch to check the answer. When it is ready it is published on your site and you are taken to it. You can leave this page; the puzzle will appear on your site either way.' ?></p>
+      : 'This usually takes a minute or so, longer for a hard one: the puzzle is written, then solved again from scratch to check the answer. When it is ready it is published on your site and you are taken to it. You can leave this page; the puzzle will appear on your site either way.' ?></p>
   <p class="generate-spinner" id="generate-spinner" aria-hidden="true" <?= $failed ? 'hidden' : '' ?>>&#10022;</p>
   <div class="actions" id="generate-actions" <?= $failed ? '' : 'hidden' ?>>
     <a class="button primary" href="<?=h(ManageUI::dashboardUrl($userId))?>">Back to my puzzles</a>

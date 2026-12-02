@@ -134,7 +134,7 @@ final class ManageUI {
      * failed save).
      */
     public static function puzzleFieldsHtml(array $form): string {
-        $difficulty = (int)($form['difficulty'] ?? PuzzleManagement::MIN_DIFFICULTY);
+        $difficulty = (int)($form['difficulty'] ?? PuzzleManagement::DEFAULT_DIFFICULTY);
         $html = '<label>Title'
               . '<input type="text" name="title" value="' . h((string)($form['title'] ?? '')) . '" required maxlength="150" placeholder="e.g. The Ribbon Loop">'
               . '</label>';
@@ -175,15 +175,31 @@ final class ManageUI {
         if (!PuzzleGenerationManagement::isEnabled()) {
             return '';
         }
-        return '<div class="card generate-card" id="write-me-a-puzzle"><h3>Write me a puzzle</h3>'
-             . '<p class="small">A new puzzle is written, checked and published on your site, with a hint and no solution. You can edit it or take it down afterwards.</p>'
-             . '<form method="post" action="/manage/puzzle_generate_eval.php" class="generate-form">'
-             . '<input type="hidden" name="csrf" value="' . h(csrf_token()) . '">'
-             . '<input type="hidden" name="user_id" value="' . $userId . '">'
-             . '<label>What sort of puzzle do you want? <span class="hint">optional: leave it blank for a surprise</span>'
-             . '<input type="text" name="focus" maxlength="' . PuzzleGenerationManagement::MAX_FOCUS_CHARS . '" placeholder="e.g. easy puzzle about percentages"></label>'
-             . '<button type="submit" class="button primary">&#10022; Write me a puzzle</button>'
-             . '</form></div>';
+        $html = '<div class="card generate-card" id="write-me-a-puzzle"><h3>Write me a puzzle</h3>'
+              . '<p class="small">A new puzzle is written, checked and published on your site, with a hint and an answer box. You can edit it or take it down afterwards.</p>'
+              . '<form method="post" action="/manage/puzzle_generate_eval.php" class="generate-form stack">'
+              . '<input type="hidden" name="csrf" value="' . h(csrf_token()) . '">'
+              . '<input type="hidden" name="user_id" value="' . $userId . '">';
+
+        $hints = ['easy' => 'one step', 'medium' => 'two or more steps', 'hard' => 'a real puzzle'];
+        $html .= '<fieldset class="level-picker"><legend>How hard?</legend>';
+        foreach (PuzzleGenerationManagement::LEVELS as $level => $stars) {
+            $html .= '<label class="level-option"><input type="radio" name="level" value="' . h($level) . '"'
+                   . ($level === PuzzleGenerationManagement::DEFAULT_LEVEL ? ' checked' : '') . '>'
+                   . '<span><b>' . h(ucfirst($level)) . '</b> ' . str_repeat('★', $stars) . '<br><small>' . h($hints[$level]) . '</small></span></label>';
+        }
+        $html .= '</fieldset>';
+
+        $html .= '<div class="grid form-grid"><label>About what?<select name="topic"><option value="">Surprise me</option>';
+        foreach (PuzzleGenerationManagement::TOPICS as $key => $topic) {
+            $from = $topic['from'] ?? 'easy';
+            $html .= '<option value="' . h($key) . '">' . h($topic['label']) . ($from !== 'easy' ? ' (' . h($from) . ' or harder)' : '') . '</option>';
+        }
+        $html .= '</select></label>'
+               . '<label>Anything else? <span class="hint">optional</span>'
+               . '<input type="text" name="focus" maxlength="' . PuzzleGenerationManagement::MAX_FOCUS_CHARS . '" placeholder="e.g. about pizza, with dragons"></label></div>';
+
+        return $html . '<div class="actions"><button type="submit" class="button primary">&#10022; Write me a puzzle</button></div></form></div>';
     }
 
     /**
@@ -218,7 +234,7 @@ final class ManageUI {
         foreach (['title', 'teaser', 'topics', 'question_markdown', 'hint_markdown', 'solution_markdown', 'further_markdown', 'answer'] as $field) {
             $data[$field] = (string)($_POST[$field] ?? '');
         }
-        $data['difficulty'] = (int)($_POST['difficulty'] ?? PuzzleManagement::MIN_DIFFICULTY);
+        $data['difficulty'] = (int)($_POST['difficulty'] ?? PuzzleManagement::DEFAULT_DIFFICULTY);
         return $data;
     }
 

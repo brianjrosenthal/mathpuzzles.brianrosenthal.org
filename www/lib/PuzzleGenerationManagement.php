@@ -39,7 +39,42 @@ final class PuzzleGenerationManagement {
     public const STATUS_FAILED = 'failed';
 
     public const MAX_FOCUS_CHARS = 200;
-    public const DEFAULT_DAILY_LIMIT = 10;
+    public const DEFAULT_DAILY_LIMIT = 30;
+
+    /** The three levels a puzzle can be asked for at, and the stars each gets. */
+    public const LEVELS = ['easy' => 1, 'medium' => 2, 'hard' => 3];
+    public const DEFAULT_LEVEL = 'medium';
+
+    /**
+     * What a puzzle can be asked to be about. key => 'label' (shown in the
+     * picker and given to the writer; lib/puzzlegen/prompt.md describes each
+     * one under the same name), 'tag' (the topic the puzzle is filed under on
+     * the site) and optionally 'from', the lowest level it is offered at.
+     * @var array<string,array{label:string,tag:string,from?:string}>
+     */
+    public const TOPICS = [
+        'shortcuts'     => ['label' => 'Arithmetic shortcuts',      'tag' => 'shortcuts'],
+        'divisibility'  => ['label' => 'Divisibility rules',        'tag' => 'divisibility'],
+        'factors'       => ['label' => 'Factors and multiples',     'tag' => 'factors'],
+        'remainders'    => ['label' => 'Remainders',                'tag' => 'remainders'],
+        'fractions'     => ['label' => 'Fractions',                 'tag' => 'fractions'],
+        'decimals'      => ['label' => 'Decimals',                  'tag' => 'decimals'],
+        'distance'      => ['label' => 'Distance, speed and time',  'tag' => 'distance'],
+        'rates'         => ['label' => 'Rates',                     'tag' => 'rates'],
+        'work'          => ['label' => 'Work problems',             'tag' => 'work', 'from' => 'medium'],
+        'venn'          => ['label' => 'Venn diagrams',             'tag' => 'venn diagrams'],
+        'equations'     => ['label' => 'Equations',                 'tag' => 'equations'],
+        'area'          => ['label' => 'Area',                      'tag' => 'area'],
+        'sequences'     => ['label' => 'Arithmetic sequences',      'tag' => 'sequences'],
+        'triangular'    => ['label' => 'Triangular numbers',        'tag' => 'triangular numbers'],
+        'counting'      => ['label' => 'Counting',                  'tag' => 'counting'],
+        'primes'        => ['label' => 'Primes',                    'tag' => 'primes'],
+        'measurement'   => ['label' => 'Measurement',               'tag' => 'measurement'],
+        'averages'      => ['label' => 'Mean, median and mode',     'tag' => 'averages'],
+        'conversion'    => ['label' => 'Fractions to decimals',     'tag' => 'fractions to decimals'],
+        'puzzles'       => ['label' => 'Puzzles',                   'tag' => 'puzzles'],
+        'cryptarithms'  => ['label' => 'Cryptarithms',              'tag' => 'cryptarithms'],
+    ];
     /** A job with no result after this many seconds is given up on. */
     public const STALE_AFTER_SECONDS = 1200;
     /** How many of the site's newest puzzles the briefing quotes in full. */
@@ -127,10 +162,35 @@ final class PuzzleGenerationManagement {
     }
 
     /**
-     * What the writer is told: whose site it is, what was asked for, and the
-     * puzzles already there (drafts included, so a draft is not repeated).
+     * True when a topic is offered at a level (work problems start at medium).
      */
-    public static function buildBrief(int $userId, string $focus): array {
+    public static function topicFitsLevel(string $topic, string $level): bool {
+        $from = self::TOPICS[$topic]['from'] ?? 'easy';
+        return isset(self::TOPICS[$topic], self::LEVELS[$level]) && self::LEVELS[$level] >= self::LEVELS[$from];
+    }
+
+    /**
+     * A topic for "surprise me": one that fits the level and, where there is a
+     * choice, is not among the site's most recent puzzles. Picked here, by
+     * chance, because a writer left to choose keeps coming back to favourites.
+     */
+    public static function pickTopic(int $userId, string $level): string {
+        $fits = array_values(array_filter(array_keys(self::TOPICS), static fn(string $t): bool => self::topicFitsLevel($t, $level)));
+        $recentTags = [];
+        foreach (array_slice(PuzzleManagement::listForUser($userId, true), 0, 8) as $p) {
+            $recentTags = array_merge($recentTags, PuzzleManagement::topicsOf($p));
+        }
+        $fresh = array_values(array_filter($fits, static fn(string $t): bool => !in_array(self::TOPICS[$t]['tag'], $recentTags, true)));
+        $pool = $fresh !== [] ? $fresh : $fits;
+        return $pool[random_int(0, count($pool) - 1)];
+    }
+
+    /**
+     * What the writer is told: whose site it is, the level and topic, the
+     * child's wish, and the puzzles already there (drafts included, so a draft
+     * is not repeated).
+     */
+    public static function buildBrief(int $userId, string $focus, string $level = self::DEFAULT_LEVEL, string $topic = ''): array {
         $site = SiteManagement::findByUserId($userId);
         $owner = UserManagement::findById($userId);
         $puzzles = PuzzleManagement::listForUser($userId, true);
@@ -159,6 +219,9 @@ final class PuzzleGenerationManagement {
         return [
             'site_title' => (string)($site['title'] ?? ''),
             'author' => (string)($owner['first_name'] ?? ''),
+            'level' => $level,
+            'topic' => self::TOPICS[$topic]['label'] ?? '',
+            'topic_tag' => self::TOPICS[$topic]['tag'] ?? '',
             'focus' => $focus,
             'earlier' => $earlier,
             'recent' => $recent,
@@ -192,12 +255,13 @@ final class PuzzleGenerationManagement {
     // ---- writes ---------------------------------------------------------------
 
     /**
-     * Start writing a puzzle for $userId's site. $focus says what sort of
-     * puzzle is wanted ('' = the writer chooses). Returns the job id to poll with
+     * Start writing a puzzle for $userId's site at $level ('easy', 'medium' or
+     * 'hard') on $topic (a key of TOPICS; '' = surprise me, one is picked).
+     * $focus is an optional wish in the child's words ("about pizza"). Returns the job id to poll with
      * refresh(). Throws InvalidArgumentException with a message fit for the
      * page when the request cannot be accepted.
      */
-    public static function start(?UserContext $ctx, int $userId, string $focus): int {
+    public static function start(?UserContext $ctx, int $userId, string $focus, string $level = self::DEFAULT_LEVEL, string $topic = ''): int {
         ContentAccess::assertCanEdit($ctx, $userId);
         if (!self::isEnabled()) {
             throw new InvalidArgumentException('The puzzle writer is not set up on this server.');
@@ -208,6 +272,15 @@ final class PuzzleGenerationManagement {
         $focus = trim(preg_replace('/\s+/u', ' ', $focus) ?? '');
         if (mb_strlen($focus) > self::MAX_FOCUS_CHARS) {
             throw new InvalidArgumentException('Say what sort of puzzle you want in ' . self::MAX_FOCUS_CHARS . ' characters or fewer.');
+        }
+        if (!isset(self::LEVELS[$level])) {
+            throw new InvalidArgumentException('Pick easy, medium or hard.');
+        }
+        if ($topic !== '' && !isset(self::TOPICS[$topic])) {
+            throw new InvalidArgumentException('Pick one of the topics.');
+        }
+        if ($topic !== '' && !self::topicFitsLevel($topic, $level)) {
+            throw new InvalidArgumentException(self::TOPICS[$topic]['label'] . ' start at ' . (self::TOPICS[$topic]['from'] ?? 'easy') . '. Pick medium or hard, or another topic.');
         }
 
         // Settle anything left over (a finished or abandoned job) before counting.
@@ -227,9 +300,14 @@ final class PuzzleGenerationManagement {
             'INSERT INTO puzzle_generations (user_id, requested_by_user_id, requested_focus, status, model)
              VALUES (?, ?, ?, ?, ?)'
         );
-        $st->execute([$userId, $ctx->id, $focus, self::STATUS_RUNNING, $model]);
+        if ($topic === '') {
+            $topic = self::pickTopic($userId, $level);
+        }
+        // requested_focus is what the waiting page shows back: "Medium · Fractions · about pizza".
+        $asked = mb_substr(ucfirst($level) . ' · ' . self::TOPICS[$topic]['label'] . ($focus !== '' ? ' · ' . $focus : ''), 0, 255);
+        $st->execute([$userId, $ctx->id, $asked, self::STATUS_RUNNING, $model]);
         $id = (int)self::pdo()->lastInsertId();
-        self::log($ctx, 'puzzle_generation.start', ['generation_id' => $id, 'user_id' => $userId, 'focus' => $focus]);
+        self::log($ctx, 'puzzle_generation.start', ['generation_id' => $id, 'user_id' => $userId, 'level' => $level, 'topic' => $topic, 'focus' => $focus]);
 
         try {
             $dir = self::workDir();
@@ -237,7 +315,7 @@ final class PuzzleGenerationManagement {
                 throw new RuntimeException('Cannot create ' . $dir);
             }
             $files = self::jobFiles($id);
-            $brief = json_encode(self::buildBrief($userId, $focus), JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR);
+            $brief = json_encode(self::buildBrief($userId, $focus, $level, $topic), JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR);
             if (file_put_contents($files['brief'], $brief) === false) {
                 throw new RuntimeException('Cannot write ' . $files['brief']);
             }

@@ -78,7 +78,7 @@ define('PUZZLEGEN_MODEL', '');
 // Python 3.8 or newer. Only the standard library is used.
 define('PYTHON_BIN', 'python3');
 // Most puzzles one site may ask for in 24 hours.
-define('PUZZLEGEN_DAILY_LIMIT', 10);
+define('PUZZLEGEN_DAILY_LIMIT', 30);
 // Alternative to an API key, for a laptop that is logged in to Claude Code:
 // the full path of the claude command (`which claude`). Used only when
 // ANTHROPIC_API_KEY is empty. PUZZLEGEN_MODEL then takes what `claude --model`

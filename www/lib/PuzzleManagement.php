@@ -23,10 +23,12 @@ final class PuzzleManagement {
     public const MAX_DIFFICULTY = 3;
 
     public const DIFFICULTY_LABELS = [
-        1 => 'A gentle start',
-        2 => 'Takes more thought',
-        3 => 'A real stretch',
+        1 => 'Easy',
+        2 => 'Medium',
+        3 => 'Hard',
     ];
+    /** What a new puzzle starts at in the editor. */
+    public const DEFAULT_DIFFICULTY = 2;
 
     /** The Markdown parts of a puzzle after the question, in display order. */
     private const OPTIONAL_PARTS = ['hint_markdown', 'solution_markdown', 'further_markdown'];
