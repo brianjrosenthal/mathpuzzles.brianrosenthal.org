@@ -1,17 +1,28 @@
 #!/usr/bin/env bash
 #
-# Reset the site's database, for testing how the site greets a new person.
+# Reset parts of the site's database, for testing how the site greets a new
+# person. Accounts and passwords are kept unless you ask for --all. The
+# options can be combined:
 #
-#   bash deploy/reset-database.sh --look
-#       Everyone gets to choose their picture again, and loses their trophies
-#       and the answers they have given. Accounts, passwords, sites and
-#       puzzles are kept. Use this to try the first sign-in again.
+#   --puzzles   Delete every puzzle, and with them the answers people gave,
+#               the trophies they won and the "Write me a puzzle" requests.
+#               Accounts, sites and pictures are kept.
+#   --look      Everyone chooses their picture again (the next sign-in goes to
+#               "Pick your look"). Also clears trophies and answers.
+#   --sites     Delete every site (its title, colours, About page, address and
+#               custom domain). A site is made again when its owner saves
+#               their look. Puzzles are kept unless you add --puzzles.
 #
-#   bash deploy/reset-database.sh --all [--with-eve]
-#       EVERYTHING is deleted: every account, site, puzzle, answer and log.
-#       The database is rebuilt from www/schema.sql, so the only account left
-#       is the admin that file creates (password "mathpuzzles"; change it).
-#       --with-eve also loads deploy/seed-eve.sql (Eve and her four puzzles).
+#   bash deploy/reset-database.sh --puzzles
+#       Just the puzzles: everyone keeps their account, site and picture.
+#   bash deploy/reset-database.sh --puzzles --look --sites
+#       Back to "accounts only": every sign-in is a first sign-in.
+#
+#   --all [--with-eve]
+#       EVERYTHING is deleted, accounts included, and the database is rebuilt
+#       from www/schema.sql: the only account left is the admin that file
+#       creates (password "mathpuzzles"; change it). --with-eve also loads
+#       deploy/seed-eve.sql (Eve and her four puzzles).
 #
 # Either way a full backup is written first to
 # ~/deploy/scarsdalemath.com.backups/, and you are asked to type the
@@ -29,19 +40,31 @@ SITE_HOME="${SITE_HOME:-$HOME}"
 CONF="${CONF:-$SITE_HOME/scarsdalemath.com/config.local.php}"
 BACKUP_DIR="${BACKUP_DIR:-$SITE_HOME/deploy/scarsdalemath.com.backups}"
 
-MODE=""
-WITH_EVE=0
+DO_PUZZLES=0; DO_LOOK=0; DO_SITES=0; DO_ALL=0; WITH_EVE=0; BAD=0
 for arg in "$@"; do
   case "$arg" in
-    --look) MODE="look" ;;
-    --all) MODE="all" ;;
+    --puzzles) DO_PUZZLES=1 ;;
+    --look) DO_LOOK=1 ;;
+    --sites) DO_SITES=1 ;;
+    --all) DO_ALL=1 ;;
     --with-eve) WITH_EVE=1 ;;
-    *) echo "Unknown option: $arg" >&2; MODE=""; break ;;
+    *) echo "Unknown option: $arg" >&2; BAD=1 ;;
   esac
 done
-if [ -z "$MODE" ]; then
-  sed -n '3,17p' "$0" | sed 's/^# \{0,1\}//'
+if [ "$BAD" = "1" ] || [ $((DO_PUZZLES + DO_LOOK + DO_SITES + DO_ALL)) -eq 0 ]; then
+  sed -n '3,26p' "$0" | sed 's/^# \{0,1\}//'
   exit 1
+fi
+if [ "$WITH_EVE" = "1" ] && [ "$DO_ALL" = "0" ]; then
+  echo "--with-eve only goes with --all" >&2; exit 1
+fi
+MODE="all"
+if [ "$DO_ALL" = "0" ]; then
+  MODE=""
+  [ "$DO_PUZZLES" = "1" ] && MODE="$MODE-puzzles"
+  [ "$DO_LOOK" = "1" ] && MODE="$MODE-look"
+  [ "$DO_SITES" = "1" ] && MODE="$MODE-sites"
+  MODE="${MODE#-}"
 fi
 
 [ -f "$CONF" ] || { echo "Cannot find $CONF (set CONF=/path/to/config.local.php)" >&2; exit 1; }
@@ -60,10 +83,13 @@ sql() { mysql -h "$DB_HOST" -u "$DB_USER" "$DB_NAME" "$@"; }
 sql -e 'SELECT 1' >/dev/null || { echo "Could not connect to $DB_NAME on $DB_HOST" >&2; exit 1; }
 
 echo "Database: $DB_NAME on $DB_HOST   (from $CONF)"
-if [ "$MODE" = "look" ]; then
-  echo "This clears everyone's picture, trophies and answers. Accounts, sites and puzzles stay."
-else
+if [ "$DO_ALL" = "1" ]; then
   echo "This DELETES EVERYTHING in it: accounts, sites, puzzles, answers, logs."
+else
+  echo "Accounts and passwords are kept. This will:"
+  [ "$DO_PUZZLES" = "1" ] && echo "  - delete every puzzle, answer, trophy and puzzle request"
+  [ "$DO_LOOK" = "1" ] && echo "  - clear everyone's picture, trophies and answers"
+  [ "$DO_SITES" = "1" ] && echo "  - delete every site (title, colours, About page, address, custom domain)"
 fi
 printf 'Type the database name to go ahead: '
 read -r typed
@@ -85,9 +111,21 @@ chmod 600 "$BACKUP"
 [ -s "$BACKUP" ] || { echo "The backup came out empty. Nothing was changed." >&2; exit 1; }
 echo "Backup written to $BACKUP"
 
-if [ "$MODE" = "look" ]; then
-  sql -e "DELETE FROM user_trophies; DELETE FROM puzzle_answers; UPDATE users SET avatar = '';"
-  echo "Done. The next sign-in by anyone goes to 'Pick your look'."
+if [ "$DO_ALL" = "0" ]; then
+  if [ "$DO_PUZZLES" = "1" ]; then
+    # puzzle_answers and puzzle_generations.puzzle_id follow the puzzles by
+    # foreign key; the request records and trophies are cleared explicitly.
+    sql -e "DELETE FROM puzzle_generations; DELETE FROM puzzle_answers; DELETE FROM user_trophies; DELETE FROM puzzles;"
+    echo "Deleted the puzzles."
+  fi
+  if [ "$DO_LOOK" = "1" ]; then
+    sql -e "DELETE FROM user_trophies; DELETE FROM puzzle_answers; UPDATE users SET avatar = '';"
+    echo "Cleared the pictures. The next sign-in by anyone goes to 'Pick your look'."
+  fi
+  if [ "$DO_SITES" = "1" ]; then
+    sql -e "DELETE FROM sites;"
+    echo "Deleted the sites. Each is made again when its owner saves their look."
+  fi
   exit 0
 fi
 
