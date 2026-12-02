@@ -2,6 +2,7 @@
 // Local configuration for the Math Puzzles app (do not commit the real config.local.php)
 //
 // Copy this file to config.local.php and fill in your environment-specific values.
+// test
 
 define('DB_HOST', '');
 define('DB_NAME', 'mathpuzzles_brianrosenthal');
