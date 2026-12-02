@@ -14,19 +14,26 @@ require_once __DIR__ . '/Slugger.php';
 final class SiteManagement {
 
     /**
-     * Accent colours a site owner can pick from. Keys are stored in
-     * sites.accent_color; SiteUI turns them into the --accent CSS variable
-     * ('color' on the light paper theme, 'night' on the dark one).
-     * @var array<string,array{label:string,color:string,night:string}>
+     * Colour schemes a site owner can pick from. Keys are stored in
+     * sites.accent_color (the column predates the schemes, when only the accent
+     * changed). Each scheme gives the whole look of the public site: 'color'
+     * is the accent (star, topics, difficulty stars, links on hover) and the
+     * rest are the page behind it. Every value is [light theme, dark theme];
+     * SiteUI::accentStyle() turns them into the CSS variables site.css uses.
+     * Text colours are chosen to keep at least 4.5:1 contrast on their paper.
+     * @var array<string,array<string,mixed>>
      */
     public const ACCENTS = [
-        'rust'   => ['label' => 'Rust',   'color' => '#A34823', 'night' => '#FFB98B'],
-        'blue'   => ['label' => 'Blue',   'color' => '#1D5FD1', 'night' => '#9CC2FF'],
-        'purple' => ['label' => 'Purple', 'color' => '#6D3BD1', 'night' => '#C9B1FF'],
-        'pink'   => ['label' => 'Pink',   'color' => '#B8336A', 'night' => '#FFA8C9'],
-        'teal'   => ['label' => 'Teal',   'color' => '#0B7A75', 'night' => '#7FDCD3'],
-        'gold'   => ['label' => 'Gold',   'color' => '#8A6500', 'night' => '#F2C94C'],
-        'slate'  => ['label' => 'Slate',  'color' => '#475569', 'night' => '#B6C2D1'],
+        // Neutrals
+        'rust'   => ['label' => 'Classic',  'color' => ['#A34823', '#FFB98B'], 'paper' => ['#FFFDF5', '#202822'], 'ink' => ['#17372B', '#E7EFDE'], 'muted' => ['#4D6659', '#A9B9A6'], 'line' => ['#B9CCBC', '#536658'], 'soft' => ['#E8EFDE', '#2F4034']],
+        'slate'  => ['label' => 'Stone',    'color' => ['#3F556E', '#B6C8DC'], 'paper' => ['#F7F7F4', '#1F2226'], 'ink' => ['#1F2933', '#E6E8EB'], 'muted' => ['#52606D', '#A7B0BA'], 'line' => ['#C5CCD3', '#4B545E'], 'soft' => ['#E9ECEF', '#2C3138']],
+        'sand'   => ['label' => 'Sand',     'color' => ['#8A5A1E', '#E9C08A'], 'paper' => ['#FAF5EC', '#26221C'], 'ink' => ['#3B2F24', '#EFE6D8'], 'muted' => ['#6B5A48', '#BDAF9B'], 'line' => ['#D8CBB6', '#5E5344'], 'soft' => ['#F0E7D6', '#383126']],
+        // Colours
+        'blue'   => ['label' => 'Sky blue', 'color' => ['#1B5CC4', '#9CC2FF'], 'paper' => ['#F2F8FF', '#17212E'], 'ink' => ['#12305A', '#DCE9FA'], 'muted' => ['#44608A', '#9FB4D1'], 'line' => ['#B5CDEB', '#3F5673'], 'soft' => ['#DFECFB', '#22344A']],
+        'teal'   => ['label' => 'Mint',     'color' => ['#0B6F6A', '#7FDCD3'], 'paper' => ['#F1FBF8', '#16241F'], 'ink' => ['#0F3D38', '#D9F0EA'], 'muted' => ['#3F6A63', '#9CC2B9'], 'line' => ['#AEDBD0', '#3B5F57'], 'soft' => ['#DAF3EC', '#213A33']],
+        'purple' => ['label' => 'Purple',   'color' => ['#6535C9', '#C9B1FF'], 'paper' => ['#F8F4FF', '#1E1A2B'], 'ink' => ['#2D1B57', '#E6DEFA'], 'muted' => ['#5C4A8A', '#B3A6D4'], 'line' => ['#CFC0F0', '#4D4270'], 'soft' => ['#EBE2FD', '#2C2542']],
+        'pink'   => ['label' => 'Pink',     'color' => ['#B72A6E', '#FFA8C9'], 'paper' => ['#FFF5F9', '#2A1A22'], 'ink' => ['#4A1230', '#FBE0EB'], 'muted' => ['#7A3F5B', '#D4A6B9'], 'line' => ['#F0BFD3', '#6B4256'], 'soft' => ['#FDE3EE', '#3D2531']],
+        'gold'   => ['label' => 'Sunshine', 'color' => ['#855F00', '#F2C94C'], 'paper' => ['#FFFBE8', '#25220F'], 'ink' => ['#3D3200', '#F4EDCB'], 'muted' => ['#6A5B1E', '#C2B787'], 'line' => ['#E3D694', '#5C5426'], 'soft' => ['#FAF0C0', '#383316']],
     ];
 
     public const DEFAULT_ACCENT = 'rust';
@@ -103,7 +110,8 @@ final class SiteManagement {
      */
     public static function listPublicSitesForDirectory(): array {
         return self::pdo()->query(
-            'SELECT s.*, u.first_name,
+            'SELECT s.*, u.first_name, u.avatar,
+                    (SELECT COUNT(*) FROM user_trophies t WHERE t.user_id = s.user_id) AS trophy_count,
                     (SELECT COUNT(*) FROM puzzles p WHERE p.user_id = s.user_id AND p.is_published = 1) AS published_count,
                     (SELECT MAX(p.published_at) FROM puzzles p WHERE p.user_id = s.user_id AND p.is_published = 1) AS last_published_at
              FROM sites s JOIN users u ON u.id = s.user_id

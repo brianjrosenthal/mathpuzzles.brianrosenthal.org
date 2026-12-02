@@ -24,7 +24,7 @@ Briefing (JSON):
     recent               the newest few puzzles in full, as Markdown
 
 Result (JSON), always written, even on failure:
-    {"ok": true,  "puzzle": {title, teaser, topics, difficulty, question_markdown,
+    {"ok": true,  "puzzle": {title, teaser, topics, difficulty, answer, question_markdown,
                              hint_markdown, solution_markdown, further_markdown},
                   "checked": bool}
                   solution_markdown is always '': see below.
@@ -36,8 +36,8 @@ and compare with the draft's solution; if that finds a mistake the draft is
 revised once and checked again, and a revision that still fails ends the job:
 the puzzle is published without anyone reading it first, so a doubtful one
 is not handed over. The solution exists only for that check. It is dropped
-from the result: the site shows the puzzle and its hint, and readers work the
-answer out. Claude is given no tools either way, so nothing here can read or
+from the result: the site shows the puzzle and its hint, readers type their
+answer, and the site checks it against `answer`. Claude is given no tools either way, so nothing here can read or
 change files.
 
 Standard library only; runs on Python 3.8+. Anything printed goes to the
@@ -79,6 +79,7 @@ API_ATTEMPTS = 3
 
 TITLE_LIMITS = (5, 80)
 TEASER_LIMITS = (40, 200)
+ANSWER_LIMIT = 40
 PUZZLE_WORDS = (60, 400)
 TOTAL_WORDS = (150, 900)
 TOPIC_RE = re.compile(r"^[a-z]+(?:[ -][a-z]+)*$")
@@ -253,6 +254,7 @@ def parse_draft(text):
         "teaser": unquote(front.get("teaser", "")),
         "topics": topics,
         "difficulty": difficulty,
+        "answer": unquote(front.get("answer", "")),
         "question_markdown": parts[0],
         "hint_markdown": parts[1],
         "solution_markdown": parts[2],
@@ -283,6 +285,11 @@ def problems_with(puzzle, taken_titles):
         out.append("Use one to three short lower-case topics (letters, spaces and hyphens only).")
     if puzzle["difficulty"] not in (1, 2, 3):
         out.append("difficulty must be 1, 2 or 3.")
+    answer = puzzle["answer"]
+    if not answer:
+        out.append("Give the answer on an answer: line in the front matter.")
+    elif len(answer) > ANSWER_LIMIT or not re.search(r"[^\W_]", answer, re.U):
+        out.append("The answer: line must be the bare answer, %d characters at most: a number, a few numbers, or one word." % ANSWER_LIMIT)
     for field, name in (("question_markdown", "puzzle"), ("hint_markdown", "hint"), ("solution_markdown", "solution")):
         if not puzzle[field]:
             out.append("The %s is empty." % name)
@@ -307,6 +314,7 @@ def to_markdown(puzzle):
         "teaser: " + puzzle["teaser"],
         "topics: [" + ", ".join(puzzle["topics"]) + "]",
         "difficulty: " + str(puzzle["difficulty"]),
+        "answer: " + puzzle["answer"],
         "---", "",
         puzzle["question_markdown"], "",
         "## Hint", "", puzzle["hint_markdown"], "",
@@ -356,12 +364,16 @@ def revision_prompt(base_prompt, draft_text, issues, reviewer=False):
 def checking_prompt(puzzle):
     return (
         "This math puzzle for nine- to eleven-year-olds is about to be published, without its solution: "
-        "readers will see only the puzzle and the hint. Check it before it goes out.\n\n"
+        "readers will see only the puzzle and the hint, type their answer, and have it checked by a program "
+        "against the answer: line (it compares the numbers and ignores words around them). "
+        "Check the puzzle before it goes out.\n\n"
         "First solve the puzzle yourself from its text alone, carefully, as if you had not seen the solution; "
         "list cases where that is the sure way. Then compare with the solution given.\n\n"
         "Report a problem only if you are confident of one of these: the stated answer is wrong; there is more "
         "than one answer and the puzzle asks for a single one; the puzzle cannot be solved from what it says; "
-        "a step or number in the solution's explanation is wrong; the hint gives the answer away. "
+        "a step or number in the solution's explanation is wrong; the hint gives the answer away; "
+        "the answer: line is not the answer the puzzle asks for, or a reader with the right answer could "
+        "reasonably type something that does not contain exactly those numbers (or that word). "
         "Matters of style are not problems.\n\n"
         "Work it out first, then end your reply with one line of JSON and nothing after it:\n"
         '{"verdict": "ok"} or {"verdict": "problem", "problems": ["...", "..."]}\n\n'

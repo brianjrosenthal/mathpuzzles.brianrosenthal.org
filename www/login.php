@@ -1,5 +1,5 @@
 <?php
-// Login form: pick your name, type your password. Evaluates to login_eval.php
+// Login form: pick your picture and name, type your password. Evaluates to login_eval.php
 // (see docs/php-guidelines.md: one purpose per file). A child's site can only
 // be seen signed in (SitePages), so visitors to it land here; the card is then
 // branded with that site's title and its owner's name is already picked.
@@ -9,6 +9,7 @@ require_once __DIR__ . '/lib/Application.php';
 require_once __DIR__ . '/lib/ApplicationUI.php';
 require_once __DIR__ . '/lib/SiteResolver.php';
 require_once __DIR__ . '/lib/UserManagement.php';
+require_once __DIR__ . '/lib/Avatars.php';
 require_once __DIR__ . '/settings.php';
 
 Application::init();
@@ -53,7 +54,7 @@ $resetDone = !empty($_GET['reset']);
 <title>Login - <?=h($brandTitle)?></title>
 <?=ApplicationUI::cssLink('/styles.css')?></head>
 <body class="auth">
-  <div class="card auth-card">
+  <div class="card auth-card wide">
     <div class="auth-mark" aria-hidden="true">&#10022;</div>
     <h1><?=h($brandTitle)?></h1>
     <p class="subtitle"><?= $site !== null ? 'Sign in to see the puzzles' : 'Sign in to see and write puzzles' ?></p>
@@ -68,14 +69,16 @@ $resetDone = !empty($_GET['reset']);
       <?php if (!empty($next)): ?>
         <input type="hidden" name="next" value="<?= h($next) ?>">
       <?php endif; ?>
-      <label>Who are you?
-        <select name="user_id" required>
-          <option value="">Pick your name…</option>
-          <?php foreach ($people as $person): ?>
-            <option value="<?= $person['id'] ?>" <?= $person['id'] === $pickedUserId ? 'selected' : '' ?>><?=h($person['label'])?></option>
-          <?php endforeach; ?>
-        </select>
-      </label>
+      <fieldset class="person-picker">
+        <legend>Who are you?</legend>
+        <?php foreach ($people as $person): ?>
+          <label class="person-option">
+            <input type="radio" name="user_id" value="<?= $person['id'] ?>" <?= $person['id'] === $pickedUserId ? 'checked' : '' ?> required>
+            <?= Avatars::svg($person['avatar'], 56, $person['label']) ?>
+            <span><?=h($person['label'])?></span>
+          </label>
+        <?php endforeach; ?>
+      </fieldset>
       <label>Password
         <input type="password" name="password" autocomplete="current-password" required <?= $pickedUserId > 0 ? 'autofocus' : '' ?>>
       </label>

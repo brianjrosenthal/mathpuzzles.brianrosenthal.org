@@ -6,11 +6,14 @@ require_once __DIR__ . '/UserContext.php';
 require_once __DIR__ . '/ActivityLog.php';
 require_once __DIR__ . '/ContentAccess.php';
 require_once __DIR__ . '/Slugger.php';
+require_once __DIR__ . '/AnswerChecker.php';
+require_once __DIR__ . '/TrophyManagement.php';
 
 /**
  * Puzzles: the posts of a child's site. Each has a question and, optionally,
  * a hint, a solution and a "go further" follow-up, plus a teaser, up to three
- * topics and a 1-3 star difficulty. All SQL for the puzzles table lives here.
+ * topics and a 1-3 star difficulty. A puzzle with an answer can be answered
+ * on the site: readers type theirs and it is checked (AnswerChecker). All SQL for the puzzles table lives here.
  */
 final class PuzzleManagement {
 
@@ -126,7 +129,7 @@ final class PuzzleManagement {
     /**
      * @param array{title:string,slug?:string,teaser?:string,topics?:string|array,difficulty?:int,
      *              question_markdown:string,hint_markdown?:string,solution_markdown?:string,
-     *              further_markdown?:string,is_published?:bool,published_at?:string} $data
+     *              further_markdown?:string,answer?:string,is_published?:bool,published_at?:string} $data
      *        published_at ('Y-m-d H:i:s') is only for imports; publishing normally stamps the current time.
      */
     public static function create(?UserContext $ctx, int $userId, array $data): int {
@@ -141,16 +144,19 @@ final class PuzzleManagement {
         $st = self::pdo()->prepare(
             'INSERT INTO puzzles (user_id, slug, title, teaser, topics, difficulty,
                                   question_markdown, hint_markdown, solution_markdown, further_markdown,
-                                  is_published, published_at)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
+                                  answer, is_published, published_at)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
         );
         $st->execute([
             $userId, $row['slug'], $row['title'], $row['teaser'], $row['topics'], $row['difficulty'],
             $row['question_markdown'], $row['hint_markdown'], $row['solution_markdown'], $row['further_markdown'],
-            $publish ? 1 : 0, $publishedAt,
+            $row['answer'], $publish ? 1 : 0, $publishedAt,
         ]);
         $id = (int)self::pdo()->lastInsertId();
         self::log('puzzle.create', ['puzzle_id' => $id, 'user_id' => $userId, 'title' => $row['title'], 'published' => $publish]);
+        if ($publish) {
+            TrophyManagement::awardAndRemember($ctx, $userId);
+        }
         return $id;
     }
 
@@ -166,13 +172,14 @@ final class PuzzleManagement {
 
         $st = self::pdo()->prepare(
             'UPDATE puzzles SET slug = ?, title = ?, teaser = ?, topics = ?, difficulty = ?,
-                                question_markdown = ?, hint_markdown = ?, solution_markdown = ?, further_markdown = ?
+                                question_markdown = ?, hint_markdown = ?, solution_markdown = ?, further_markdown = ?,
+                                answer = ?
              WHERE id = ?'
         );
         $st->execute([
             $row['slug'], $row['title'], $row['teaser'], $row['topics'], $row['difficulty'],
             $row['question_markdown'], $row['hint_markdown'], $row['solution_markdown'], $row['further_markdown'],
-            $id,
+            $row['answer'], $id,
         ]);
         self::log('puzzle.update', ['puzzle_id' => $id, 'title' => $row['title']]);
 
@@ -199,6 +206,9 @@ final class PuzzleManagement {
         );
         $st->execute([$published ? 1 : 0, $published ? 1 : 0, date('Y-m-d H:i:s'), $id]);
         self::log($published ? 'puzzle.publish' : 'puzzle.unpublish', ['puzzle_id' => $id, 'title' => $puzzle['title']]);
+        if ($published) {
+            TrophyManagement::awardAndRemember($ctx, (int)$puzzle['user_id']);
+        }
     }
 
     public static function delete(?UserContext $ctx, int $id): void {
@@ -294,6 +304,17 @@ final class PuzzleManagement {
         foreach (self::OPTIONAL_PARTS as $part) {
             $row[$part] = (string)($data[$part] ?? '');
         }
+
+        // The answer readers are checked against: optional, but if given it
+        // must be something that can be checked.
+        $answer = trim(preg_replace('/[ \t]+/u', ' ', (string)($data['answer'] ?? '')) ?? '');
+        if (mb_strlen($answer) > 255) {
+            throw new InvalidArgumentException('The answer must be 255 characters or fewer. Just the answer, not how to get it.');
+        }
+        if ($answer !== '' && !AnswerChecker::isUsable($answer)) {
+            throw new InvalidArgumentException('The answer needs a number or a word in it, such as 8 or 3/4.');
+        }
+        $row['answer'] = $answer;
         return $row;
     }
 }

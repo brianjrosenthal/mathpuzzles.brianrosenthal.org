@@ -105,6 +105,7 @@ class ApplicationUI {
             echo '<span class="menu-wrap">'
                . '<button type="button" id="profileToggle" class="avatar" aria-expanded="false" aria-controls="profileMenu" title="' . h($name) . '" aria-label="Account menu for ' . h($name) . '">' . h($initials) . '</button>'
                . '<span id="profileMenu" class="popup-menu popup-menu-right hidden" role="menu" aria-hidden="true">'
+               .   '<a href="/profile/look.php" role="menuitem">My look</a>'
                .   '<a href="/profile/change_password.php" role="menuitem">Change Password</a>'
                .   '<a href="/logout.php" role="menuitem">Logout</a>'
                . '</span>'

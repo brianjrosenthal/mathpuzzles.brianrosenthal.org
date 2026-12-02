@@ -1,6 +1,7 @@
 /* Math Puzzles — public theme: the directory on the main site and every
-   child's puzzle site. --accent is set per site inline from the owner's
-   chosen colour (SiteManagement::ACCENTS); the paper and ink stay the same. */
+   child's puzzle site. A site's owner picks a colour scheme
+   (SiteManagement::ACCENTS), which sets the six colour variables below inline;
+   the values here are the Classic scheme, used by the directory. */
 
 @font-face { font-family: 'DM Sans'; font-style: normal; font-weight: 400; font-display: swap; src: url('/fonts/dm-sans-latin-400-normal.woff2') format('woff2'); }
 @font-face { font-family: 'DM Sans'; font-style: normal; font-weight: 700; font-display: swap; src: url('/fonts/dm-sans-latin-700-normal.woff2') format('woff2'); }
@@ -46,7 +47,6 @@ a:hover { color: var(--accent); }
 
 .brand, h1, h2 { font-family: 'DM Serif Text', Georgia, serif; font-weight: 400; }
 .brand { font-size: 1.55rem; text-decoration: none; }
-.brand b { color: var(--accent); font-weight: 400; }
 .site-nav, .site-footer-links { display: flex; gap: 1rem; flex-wrap: wrap; }
 .site-nav, .site-footer, .meta, .small { font-size: .95rem; }
 
@@ -95,7 +95,6 @@ summary::marker { color: var(--accent); }
 .site-list { list-style: none; padding: 0; margin: 2rem 0 0; }
 .site-list li { border-top: 1px solid var(--line); padding: 1.1rem 0 .2rem; }
 .site-list .site-name { font-family: 'DM Serif Text', Georgia, serif; font-weight: 400; font-size: 1.7rem; text-decoration: none; }
-.site-list .site-name b { color: var(--accent); font-weight: 400; }
 .site-list .site-by { color: var(--muted); font-size: .95rem; }
 
 .older-newer { display: flex; justify-content: space-between; gap: 1.5rem; margin-top: 2.5rem; padding-top: 1rem; border-top: 1px solid var(--line); font-size: .95rem; }
@@ -131,7 +130,93 @@ summary::marker { color: var(--accent); }
 
 @media print {
   body.site { font-size: 12pt; background: white; color: black; }
-  .site-header, .site-footer, .owner-bar, details, .notice, .archive, .older-newer, .badge-draft { display: none; }
+  .site-header, .site-footer, .owner-bar, details, .notice, .archive, .older-newer, .badge-draft, .answer-box, .trophies, .trophy-banner, .fireworks { display: none; }
   .site-main { max-width: none; }
   h1 { font-size: 26pt; }
+}
+
+/* ===== Pictures (lib/Avatars.php) ===== */
+
+.avatar-pic { border-radius: 50%; flex: none; vertical-align: middle; }
+.brand { display: inline-flex; align-items: center; gap: .6rem; }
+.brand b { color: var(--accent); font-weight: 400; }
+.viewer-chip { display: inline-flex; align-items: center; gap: .35rem; text-decoration: none; font-weight: 700; padding: .1rem .6rem .1rem .15rem; border: 1px solid var(--line); border-radius: 999px; }
+.viewer-chip:hover { border-color: var(--accent); }
+.site-nav { align-items: center; }
+.visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+.site-list .site-card { display: flex; gap: 1rem; align-items: flex-start; }
+.site-list .site-card p { margin-top: 0; }
+
+/* ===== Your answer ===== */
+
+.answer-box { margin: 1.6rem 0; padding: 1rem 1.2rem 1.1rem; border: 2px solid var(--ink); border-radius: .9rem; background: var(--soft); }
+.answer-box h2 { margin: 0 0 .6rem; font-size: 1.5rem; }
+.answer-box h3 { font-size: 1.05rem; margin: 1.1rem 0 .4rem; }
+.answer-form { display: grid; grid-template-columns: 1fr auto; gap: .6rem; }
+.answer-form input[type="text"], .answer-form textarea {
+  font: inherit; color: var(--ink); background: var(--paper);
+  border: 2px solid var(--line); border-radius: .6rem; padding: .5rem .8rem; min-width: 0; width: 100%;
+}
+.answer-form input[type="text"] { font-size: 1.3rem; font-weight: 700; }
+.answer-form input[type="text"]:focus, .answer-form textarea:focus { outline: 3px solid color-mix(in srgb, var(--accent) 35%, transparent); border-color: var(--accent); }
+.answer-form button {
+  font: inherit; font-weight: 700; cursor: pointer; color: var(--paper); background: var(--accent);
+  border: 0; border-radius: .6rem; padding: .5rem 1.1rem;
+}
+.answer-form button:hover { filter: brightness(1.08); }
+.answer-form button:disabled { opacity: .6; cursor: default; }
+.answer-explain, .answer-form textarea { grid-column: 1 / -1; }
+.answer-explain { font-size: .95rem; font-weight: 700; margin-top: .2rem; }
+.answer-explain span { font-weight: 400; color: var(--muted); }
+.answer-form textarea { font-size: 1rem; resize: vertical; }
+.answer-verdict { margin: .7rem 0 0; font-weight: 700; min-height: 1.6em; }
+.answer-verdict.right { color: light-dark(#1b6b34, #8fe0a4); font-size: 1.35rem; }
+.answer-verdict.right::before { content: '✓ '; }
+.answer-verdict.wrong { color: var(--danger); }
+.answer-solvers { margin: .2rem 0 0; font-size: .95rem; color: var(--muted); }
+.answer-box.solved { border-color: light-dark(#1b6b34, #8fe0a4); }
+.answer-box.shake { animation: answer-shake .35s; }
+@keyframes answer-shake { 20% { transform: translateX(-7px); } 40% { transform: translateX(7px); } 60% { transform: translateX(-4px); } 80% { transform: translateX(4px); } }
+
+.explanations { list-style: none; padding: 0; margin: 0; }
+.explanations li { display: flex; gap: .7rem; align-items: flex-start; padding: .5rem 0; border-top: 1px solid var(--line); font-size: 1rem; }
+.explanations p { margin: .1rem 0 0; overflow-wrap: anywhere; }
+
+.solved-tick { font-size: .8rem; font-weight: 700; color: light-dark(#1b6b34, #8fe0a4); margin-left: .4em; white-space: nowrap; }
+
+/* ===== Trophies ===== */
+
+.trophies { margin-top: 2.5rem; padding-top: .4rem; border-top: 1px solid var(--line); }
+.trophy-count { font: 700 .95rem 'DM Sans', system-ui, sans-serif; color: var(--muted); margin-left: .4rem; }
+.trophy-shelf { list-style: none; padding: 0; margin: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(8.5rem, 1fr)); gap: .8rem; }
+.trophy { display: flex; flex-direction: column; align-items: center; text-align: center; gap: .15rem; padding: .8rem .5rem; border: 1px solid var(--line); border-radius: .8rem; font-size: .85rem; line-height: 1.3; color: var(--muted); }
+.trophy b { font-size: .95rem; color: var(--muted); }
+.trophy i { white-space: nowrap; }
+.trophy.won { background: var(--soft); border-color: #d9a400; color: var(--ink); }
+.trophy.won b { color: var(--ink); }
+.trophy-icon .t-main { fill: #b9b9b0; }
+.trophy-icon .t-shine { fill: #d6d6cf; }
+.trophy-icon .t-ribbon { fill: #a3a39b; }
+.trophy-icon .t-handle { fill: none; stroke: #b9b9b0; stroke-width: 4; }
+.trophy.won .t-main { fill: #f2b705; }
+.trophy.won .t-shine { fill: #ffe08a; }
+.trophy.won .t-ribbon { fill: var(--accent); }
+.trophy.won .t-handle { stroke: #f2b705; }
+.trophy:not(.won) .trophy-icon { opacity: .55; }
+
+.trophy-banner { margin: 1rem 0 1.5rem; padding: 1rem 1.2rem 1.2rem; border-radius: .9rem; background: light-dark(#fff3c4, #4a3d0c); border: 2px solid #d9a400; animation: trophy-pop .5s ease-out; }
+.trophy-banner-title { font-family: 'DM Serif Text', Georgia, serif; font-size: 1.7rem; margin: 0 0 .7rem; text-align: center; }
+.trophy-banner .trophy { background: var(--paper); }
+@keyframes trophy-pop { from { transform: scale(.9); opacity: 0; } to { transform: none; opacity: 1; } }
+
+/* ===== Fireworks (main.js) ===== */
+
+.fireworks { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 1000; }
+
+@media (prefers-reduced-motion: reduce) {
+  .answer-box.shake, .trophy-banner { animation: none; }
+}
+@media (max-width: 30rem) {
+  .answer-form { grid-template-columns: 1fr; }
 }

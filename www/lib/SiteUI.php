@@ -8,6 +8,10 @@ require_once __DIR__ . '/SiteManagement.php';
 require_once __DIR__ . '/SiteResolver.php';
 require_once __DIR__ . '/MarkdownRenderer.php';
 require_once __DIR__ . '/PuzzleManagement.php';
+require_once __DIR__ . '/PuzzleAnswerManagement.php';
+require_once __DIR__ . '/TrophyManagement.php';
+require_once __DIR__ . '/UserManagement.php';
+require_once __DIR__ . '/Avatars.php';
 
 /**
  * Chrome and reusable fragments for the PUBLIC pages: a child's puzzle site
@@ -21,10 +25,14 @@ final class SiteUI {
         return htmlspecialchars((string)($s ?? ''), ENT_QUOTES, 'UTF-8');
     }
 
-    /** Inline CSS variable for the site's accent colour (light and dark theme). */
+    /** Inline CSS variables for the site's colour scheme (light and dark theme). */
     public static function accentStyle(array $site): string {
-        $accent = SiteManagement::ACCENTS[$site['accent_color']] ?? SiteManagement::ACCENTS[SiteManagement::DEFAULT_ACCENT];
-        return ':root{--accent:light-dark(' . $accent['color'] . ',' . $accent['night'] . ');}';
+        $scheme = SiteManagement::ACCENTS[$site['accent_color']] ?? SiteManagement::ACCENTS[SiteManagement::DEFAULT_ACCENT];
+        $css = ':root{';
+        foreach (['color' => 'accent', 'paper' => 'paper', 'ink' => 'ink', 'muted' => 'muted', 'line' => 'line', 'soft' => 'soft'] as $key => $variable) {
+            $css .= '--' . $variable . ':light-dark(' . $scheme[$key][0] . ',' . $scheme[$key][1] . ');';
+        }
+        return $css . '}';
     }
 
     /** <head> shared by every public page. $extraHead is trusted HTML. */
@@ -57,17 +65,92 @@ final class SiteUI {
             echo self::ownerToolbarHtml($site, $ownerActions);
         }
 
+        $owner = UserManagement::findById((int)$site['user_id']);
         echo '<header class="site-header">';
-        echo '<a class="brand" href="' . self::h(SiteResolver::homeUrl($basePath)) . '"><b aria-hidden="true">✦</b> ' . self::h($siteTitle) . '</a>';
+        echo '<a class="brand" href="' . self::h(SiteResolver::homeUrl($basePath)) . '">'
+           . Avatars::svg((string)($owner['avatar'] ?? ''), 44, (string)($owner['first_name'] ?? ''))
+           . '<span>' . self::h($siteTitle) . '</span></a>';
         echo '<nav class="site-nav">'
            . '<a href="' . self::h(SiteResolver::archiveUrl($basePath)) . '">All puzzles</a>'
            . '<a href="' . self::h(SiteResolver::aboutUrl($basePath)) . '">About</a>'
+           . self::viewerChipHtml($site)
            . '</nav>';
         echo '</header>';
         echo '<main class="site-main">';
+        echo self::newTrophiesHtml(TrophyManagement::takeFlash());
         if (empty($site['is_public'])) {
             echo '<p class="notice">This site is not public yet. Only you and the admins can see it.</p>';
         }
+    }
+
+    /**
+     * The signed-in visitor, shown at the end of the navigation: their picture
+     * and name, leading to their own site (or to choosing a picture, on their
+     * own site). '' when nobody is signed in.
+     */
+    private static function viewerChipHtml(array $site): string {
+        $me = current_user();
+        if (!$me) {
+            return '';
+        }
+        $onOwnSite = (int)$me['id'] === (int)$site['user_id'];
+        $mine = $onOwnSite ? null : SiteManagement::findByUserId((int)$me['id']);
+        $url = $mine !== null ? SiteResolver::publicHomeUrl($mine) : '/profile/look.php';
+        $title = $mine !== null ? 'Go to my site' : 'Change my picture and colours';
+        return '<a class="viewer-chip" href="' . self::h($url) . '" title="' . self::h($title) . '">'
+             . Avatars::svg((string)($me['avatar'] ?? ''), 28, (string)$me['first_name'])
+             . '<span>' . self::h($me['first_name']) . '</span></a>';
+    }
+
+    // ---- trophies ---------------------------------------------------------
+
+    /** One trophy's picture. Not-yet-won trophies are drawn grey by the stylesheet. */
+    public static function trophyIconSvg(string $icon): string {
+        $shapes = [
+            'star'  => '<path d="M32 6 L39.6 22.6 L57.7 24.7 L44.3 37.1 L47.9 55 L32 46 L16.1 55 L19.7 37.1 L6.3 24.7 L24.4 22.6 Z" class="t-main"/>'
+                     . '<path d="M32 17 L36 26.5 L46 27.6 L38.6 34.3 L40.6 44 L32 39 Z" class="t-shine"/>',
+            'medal' => '<path d="M20 4 H30 L36 24 H26 Z M44 4 H34 L28 24 H38 Z" class="t-ribbon"/>'
+                     . '<circle cx="32" cy="40" r="18" class="t-main"/><circle cx="32" cy="40" r="12" class="t-shine"/>'
+                     . '<path d="M32 31 L34.6 36.8 L41 37.5 L36.2 41.8 L37.6 48 L32 44.8 L26.4 48 L27.8 41.8 L23 37.5 L29.4 36.8 Z" class="t-main"/>',
+            'cup'   => '<path d="M17 10 H47 V22 Q47 38 32 40 Q17 38 17 22 Z" class="t-main"/>'
+                     . '<path d="M17 14 H9 Q8 28 20 30 M47 14 H55 Q56 28 44 30" class="t-handle"/>'
+                     . '<path d="M22 14 H29 V30 Q23 27 22 20 Z" class="t-shine"/>'
+                     . '<path d="M28 40 H36 V48 H28 Z M20 48 H44 V56 H20 Z" class="t-main"/>',
+            'crown' => '<path d="M8 46 L6 18 L20 30 L32 10 L44 30 L58 18 L56 46 Z" class="t-main"/>'
+                     . '<path d="M8 48 H56 V56 H8 Z" class="t-main"/>'
+                     . '<circle cx="32" cy="38" r="4.5" class="t-shine"/><circle cx="18" cy="40" r="3" class="t-shine"/><circle cx="46" cy="40" r="3" class="t-shine"/>',
+        ];
+        return '<svg class="trophy-icon" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="48" height="48" aria-hidden="true">'
+             . ($shapes[$icon] ?? $shapes['star']) . '</svg>';
+    }
+
+    /**
+     * A user's trophy shelf: every trophy there is, the ones not won yet
+     * greyed out with what it takes to win them.
+     * @param array $shelf rows from TrophyManagement::shelfFor()
+     */
+    public static function trophyShelfHtml(array $shelf, string $heading): string {
+        $won = count(array_filter($shelf, static fn(array $t): bool => $t['won']));
+        $html = '<section class="trophies"><h2>' . self::h($heading) . ' <span class="trophy-count">' . $won . ' of ' . count($shelf) . '</span></h2><ul class="trophy-shelf">';
+        foreach ($shelf as $t) {
+            $html .= '<li class="trophy' . ($t['won'] ? ' won' : '') . '">' . self::trophyIconSvg($t['icon'])
+                   . '<b>' . self::h($t['title']) . '</b>'
+                   . '<span>' . ($t['won'] ? 'Won!' : self::h($t['how']) . ' <i>(' . (int)$t['progress'] . ' of ' . (int)$t['needs'] . ')</i>') . '</span></li>';
+        }
+        return $html . '</ul></section>';
+    }
+
+    /** The banner (and fireworks, see main.js) for trophies just won. '' when there are none. */
+    public static function newTrophiesHtml(array $trophies): string {
+        if ($trophies === []) {
+            return '';
+        }
+        $html = '<div class="trophy-banner" data-celebrate role="status"><p class="trophy-banner-title">You won '
+              . (count($trophies) === 1 ? 'a trophy' : count($trophies) . ' trophies') . '!</p><ul class="trophy-shelf">';
+        foreach ($trophies as $t) {
+            $html .= '<li class="trophy won">' . self::trophyIconSvg((string)$t['icon']) . '<b>' . self::h($t['title']) . '</b><span>' . self::h($t['how']) . '</span></li>';
+        }
+        return $html . '</ul></div>';
     }
 
     /**
@@ -93,6 +176,7 @@ final class SiteUI {
             if ($canEdit) {
                 echo '<a href="/manage/?user_id=' . (int)$site['user_id'] . '">Manage</a>';
             }
+            echo '<a href="/profile/look.php">My look</a>';
             echo '<a href="/logout.php">Log out</a>';
         } else {
             // Cookies are per hostname, so the owner may be signed in on the
@@ -142,11 +226,17 @@ final class SiteUI {
     }
 
     /**
-     * A whole puzzle: topics and stars, title, the question, then the hint
-     * and solution folded away and the "go further" follow-up. Parts the
-     * author left empty are skipped.
+     * A whole puzzle: topics and stars, title, the question, the hint and
+     * solution folded away, the "Your answer" box, and the "go further"
+     * follow-up. Parts the author left empty are skipped.
+     *
+     * @param ?array $answering null = no answer box (nobody signed in, or the
+     *        puzzle has no answer to check); otherwise ['solved' => bool,
+     *        'solvers' => int, 'explanations' => rows|null] for the signed-in
+     *        reader, from SitePages. 'explanations' is null for a reader who
+     *        may not see them yet (they have not solved the puzzle).
      */
-    public static function puzzleArticleHtml(array $puzzle): string {
+    public static function puzzleArticleHtml(array $puzzle, ?array $answering = null): string {
         $topics = PuzzleManagement::topicsOf($puzzle);
         $html = '<article class="puzzle">';
         $html .= '<div class="meta">' . self::h(implode(' · ', $topics)) . self::starsHtml((int)$puzzle['difficulty']) . '</div>';
@@ -159,11 +249,72 @@ final class SiteUI {
                 $html .= '<details><summary>' . $label . '</summary><div class="prose">' . $part . '</div></details>';
             }
         }
+        if ($answering !== null) {
+            $html .= self::answerBoxHtml($puzzle, $answering);
+        }
         $further = MarkdownRenderer::toHtml((string)$puzzle['further_markdown']);
         if ($further !== '') {
             $html .= '<section><h2>Go further</h2><div class="prose">' . $further . '</div></section>';
         }
         return $html . '</article>';
+    }
+
+    /**
+     * Where a reader types their answer. main.js posts it to /answer_eval.php
+     * and shows the verdict (and the fireworks); without JavaScript the form
+     * posts normally and the verdict comes back in ?answer=.
+     */
+    private static function answerBoxHtml(array $puzzle, array $answering): string {
+        $solved = !empty($answering['solved']);
+        $solvers = (int)($answering['solvers'] ?? 0);
+        $verdict = (string)($_GET['answer'] ?? '');
+        $message = $solved ? 'You solved this one!' : '';
+        $state = $solved ? 'right' : '';
+        if ($verdict === 'wrong' && !$solved) {
+            $message = 'Not quite. Have another think and try again.';
+            $state = 'wrong';
+        }
+        return '<section class="answer-box' . ($solved ? ' solved' : '') . '" id="answer">'
+             . '<h2>Your answer</h2>'
+             . '<form method="post" action="/answer_eval.php" class="answer-form" data-answer-form>'
+             . '<input type="hidden" name="csrf" value="' . self::h(csrf_token()) . '">'
+             . '<input type="hidden" name="id" value="' . (int)$puzzle['id'] . '">'
+             . '<input type="hidden" name="back" value="' . self::h((string)($_SERVER['REQUEST_URI'] ?? '/')) . '">'
+             . '<label class="visually-hidden" for="answer-input">Your answer</label>'
+             . '<input type="text" id="answer-input" name="answer" maxlength="' . AnswerChecker::MAX_LENGTH . '" autocomplete="off" inputmode="text" placeholder="Type your answer" required>'
+             . '<button type="submit">Check my answer</button>'
+             . '<label class="answer-explain" for="answer-explanation">How did you work it out? <span>(if you like)</span></label>'
+             . '<textarea id="answer-explanation" name="explanation" rows="3" maxlength="' . PuzzleAnswerManagement::MAX_EXPLANATION . '" placeholder="Tell everyone your thinking"></textarea>'
+             . '</form>'
+             . '<p class="answer-verdict' . ($state !== '' ? ' ' . $state : '') . '" data-answer-verdict role="status" aria-live="polite">' . self::h($message) . '</p>'
+             . '<p class="answer-solvers" data-answer-solvers>' . self::h(self::solversLabel($solvers)) . '</p>'
+             . '<div data-answer-explanations>' . (isset($answering['explanations']) ? self::explanationsHtml($answering['explanations']) : '') . '</div>'
+             . '</section>';
+    }
+
+    /**
+     * How the solvers say they worked a puzzle out. Only shown to readers who
+     * have solved it themselves (and the owner), so it does not give the
+     * answer away. Explanations are children's own words: shown as plain text.
+     * @param array $explanations rows from PuzzleAnswerManagement::explanationsFor()
+     */
+    public static function explanationsHtml(array $explanations): string {
+        if ($explanations === []) {
+            return '';
+        }
+        $html = '<h3>How people worked it out</h3><ul class="explanations">';
+        foreach ($explanations as $e) {
+            $html .= '<li>' . Avatars::svg((string)$e['avatar'], 36, (string)$e['first_name'])
+                   . '<div><b>' . self::h($e['first_name']) . '</b><p>' . nl2br(self::h($e['explanation'])) . '</p></div></li>';
+        }
+        return $html . '</ul>';
+    }
+
+    public static function solversLabel(int $n): string {
+        if ($n === 0) {
+            return 'Nobody has solved this yet. Be the first!';
+        }
+        return $n === 1 ? '1 person has solved this.' : $n . ' people have solved this.';
     }
 
     /** The one or two sentences shown under a puzzle's title in lists. */
@@ -172,12 +323,16 @@ final class SiteUI {
         return $teaser !== '' ? $teaser : MarkdownRenderer::excerpt((string)$puzzle['question_markdown'], 160);
     }
 
-    /** Puzzles as linked titles with their teasers. Drafts (owner only) get a badge. */
-    public static function puzzleListHtml(array $puzzles, string $basePath): string {
+    /**
+     * Puzzles as linked titles with their teasers. Drafts (owner only) get a
+     * badge; the ones the reader has solved ($solvedIds: id => true) get a tick.
+     */
+    public static function puzzleListHtml(array $puzzles, string $basePath, array $solvedIds = []): string {
         $html = '<div class="puzzle-list">';
         foreach ($puzzles as $p) {
             $html .= '<p><a href="' . self::h(SiteResolver::puzzleUrl($basePath, (string)$p['slug'])) . '">' . self::h($p['title']) . '</a>'
                    . self::starsHtml((int)$p['difficulty'])
+                   . (isset($solvedIds[(int)$p['id']]) ? ' <span class="solved-tick" title="You solved this">✓ solved</span>' : '')
                    . (empty($p['is_published']) ? ' <span class="badge-draft">Draft</span>' : '')
                    . '<br>' . self::h(self::teaserOf($p)) . '</p>';
         }
@@ -200,7 +355,8 @@ final class SiteUI {
     }
 
     public static function countLabel(int $n, string $noun): string {
-        return $n . ' ' . $noun . ($n === 1 ? '' : 's');
+        $plural = substr($noun, -1) === 'y' ? substr($noun, 0, -1) . 'ies' : $noun . 's';
+        return $n . ' ' . ($n === 1 ? $noun : $plural);
     }
 
     /**
@@ -221,9 +377,12 @@ final class SiteUI {
             foreach ($sites as $s) {
                 $by = trim((string)($s['first_name'] ?? ''));
                 $count = (int)$s['published_count'];
-                echo '<li><p><a class="site-name" href="' . self::h(SiteResolver::publicHomeUrl($s)) . '"><b aria-hidden="true">✦</b> ' . self::h($s['title']) . '</a><br>'
+                $trophies = (int)($s['trophy_count'] ?? 0);
+                echo '<li class="site-card">' . Avatars::svg((string)($s['avatar'] ?? ''), 64, $by)
+                   . '<p><a class="site-name" href="' . self::h(SiteResolver::publicHomeUrl($s)) . '">' . self::h($s['title']) . '</a><br>'
                    . '<span class="site-by">' . ($by !== '' ? 'by ' . self::h($by) . ' · ' : '')
-                   . ($count > 0 ? self::countLabel($count, 'puzzle') : 'first puzzle coming soon') . '</span>'
+                   . ($count > 0 ? self::countLabel($count, 'puzzle') : 'first puzzle coming soon')
+                   . ($trophies > 0 ? ' · ' . self::countLabel($trophies, 'trophy') : '') . '</span>'
                    . (trim((string)$s['tagline']) !== '' ? '<br>' . self::h($s['tagline']) : '')
                    . '</p></li>';
             }

@@ -1,0 +1,71 @@
+<?php
+// Checks a reader's answer to a puzzle (POST from the "Your answer" box on a
+// puzzle page; see SiteUI::answerBoxHtml). main.js posts it in the background
+// and gets JSON back:
+//   {ok, correct, first_time, message, solvers, trophies: [{title, how, icon_svg}], explanations_html}
+// Without JavaScript the form posts normally and the reader is sent back to
+// the puzzle with ?answer=right|wrong. The puzzle's answer itself is never sent.
+require_once __DIR__ . '/config.php';
+require_once __DIR__ . '/lib/Application.php';
+require_once __DIR__ . '/lib/PuzzleAnswerManagement.php';
+require_once __DIR__ . '/lib/SiteUI.php';
+Application::init();
+
+$wantsJson = strpos((string)($_SERVER['HTTP_ACCEPT'] ?? ''), 'application/json') !== false;
+$back = validate_relative_next_path($_POST['back'] ?? '');
+$back = $back !== '' ? strtok($back, '?#') : '/';
+
+/** Reply in whichever form the request asked for, and stop. */
+function answer_reply(bool $wantsJson, string $back, array $json, string $verdict): void {
+    if ($wantsJson) {
+        header('Content-Type: application/json; charset=UTF-8');
+        echo json_encode($json);
+    } else {
+        header('Location: ' . $back . '?answer=' . $verdict . '#answer');
+    }
+    exit;
+}
+
+if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
+    header('Location: /');
+    exit;
+}
+if (!current_user()) {
+    http_response_code(403);
+    answer_reply($wantsJson, '/login.php', ['ok' => false, 'message' => 'Please sign in again.'], 'wrong');
+}
+require_csrf();
+
+$ctx = UserContext::getLoggedInUserContext();
+$puzzleId = (int)($_POST['id'] ?? 0);
+
+try {
+    $result = PuzzleAnswerManagement::submit($ctx, $puzzleId, (string)($_POST['answer'] ?? ''), (string)($_POST['explanation'] ?? ''));
+} catch (InvalidArgumentException $e) {
+    answer_reply($wantsJson, $back, ['ok' => false, 'message' => $e->getMessage()], 'wrong');
+} catch (Throwable $e) {
+    http_response_code(500);
+    answer_reply($wantsJson, $back, ['ok' => false, 'message' => 'Something went wrong. Please try again.'], 'wrong');
+}
+
+if (!$result['correct']) {
+    answer_reply($wantsJson, $back, [
+        'ok' => true, 'correct' => false,
+        'message' => 'Not quite. Have another think and try again.',
+    ], 'wrong');
+}
+
+// Trophies for a reader without JavaScript are celebrated on the page they land on.
+if (!$wantsJson && $result['trophies'] !== []) {
+    $_SESSION['new_trophies'] = array_merge($_SESSION['new_trophies'] ?? [], $result['trophies']);
+}
+answer_reply($wantsJson, $back, [
+    'ok' => true, 'correct' => true, 'first_time' => $result['first_time'],
+    'message' => $result['first_time'] ? 'You got it!' : 'Right again!',
+    'solvers' => SiteUI::solversLabel(PuzzleAnswerManagement::solverCount($puzzleId)),
+    'trophies' => array_map(static fn(array $t): array => [
+        'title' => $t['title'], 'how' => $t['how'], 'icon_svg' => SiteUI::trophyIconSvg((string)$t['icon']),
+    ], $result['trophies']),
+    // Now that they have solved it they may read how others did.
+    'explanations_html' => SiteUI::explanationsHtml(PuzzleAnswerManagement::explanationsFor($puzzleId)),
+], 'right');

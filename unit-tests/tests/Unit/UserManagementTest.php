@@ -210,7 +210,29 @@ final class UserManagementTest extends TestCase
         $labels = array_column(UserManagement::listForLogin(), 'label');
         $this->assertSame(['Admin', 'Dean', 'Eve S.', 'Eve U.'], $labels);
         foreach (UserManagement::listForLogin() as $person) {
-            $this->assertSame(['id', 'label'], array_keys($person), 'nothing but a name leaves the database for the login form');
+            $this->assertSame(['id', 'label', 'avatar'], array_keys($person), 'nothing but a name and a picture leaves the database for the login form');
         }
+    }
+
+    public function testAUserPicksTheirOwnPictureFromTheSet(): void
+    {
+        test_reset_all();
+        $admin = test_seed_admin();
+        $eve = test_seed_user('eve@example.com', 'Eve');
+        $dean = test_seed_user('dean@example.com', 'Dean');
+
+        UserManagement::setAvatar($eve, $eve->id, 'unicorn-mint');
+        $this->assertSame('unicorn-mint', UserManagement::findById($eve->id)['avatar']);
+        UserManagement::setAvatar($admin, $eve->id, 'monster-blue');
+        $this->assertSame('monster-blue', UserManagement::findById($eve->id)['avatar'], 'an admin may set it for someone');
+
+        try {
+            UserManagement::setAvatar($eve, $eve->id, 'dragon');
+            $this->fail('only the pictures on offer');
+        } catch (InvalidArgumentException $e) {
+            $this->assertSame('monster-blue', UserManagement::findById($eve->id)['avatar']);
+        }
+        $this->expectException(RuntimeException::class);
+        UserManagement::setAvatar($dean, $eve->id, 'monster-red');
     }
 }

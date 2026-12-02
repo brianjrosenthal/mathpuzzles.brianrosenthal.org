@@ -19,6 +19,7 @@ CREATE TABLE users (
   is_admin TINYINT(1) NOT NULL DEFAULT 0 COMMENT 'App administrator',
   email_verify_token VARCHAR(64) DEFAULT NULL,
   email_verified_at DATETIME DEFAULT NULL,
+  avatar VARCHAR(30) NOT NULL DEFAULT '' COMMENT 'Key of the picture the user chose (lib/Avatars.php); empty = not chosen yet',
   password_reset_token_hash CHAR(64) DEFAULT NULL,
   password_reset_expires_at DATETIME DEFAULT NULL,
   created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
@@ -87,7 +88,8 @@ CREATE TABLE schema_migrations (
 
 INSERT IGNORE INTO schema_migrations (filename) VALUES
   ('001_initial_schema.sql'),
-  ('002_puzzle_generations.sql');
+  ('002_puzzle_generations.sql'),
+  ('003_answers_trophies_avatars.sql');
 
 -- ===== Sites =====
 -- One public puzzle site per user: its branding and About page, the slug that
@@ -129,6 +131,7 @@ CREATE TABLE puzzles (
   hint_markdown LONGTEXT NOT NULL,
   solution_markdown LONGTEXT NOT NULL,
   further_markdown LONGTEXT NOT NULL,
+  answer VARCHAR(255) NOT NULL DEFAULT '' COMMENT 'What a reader''s answer is checked against (lib/AnswerChecker.php); empty = the puzzle cannot be answered on the site',
   is_published TINYINT(1) NOT NULL DEFAULT 0,
   published_at DATETIME DEFAULT NULL,
   created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -166,4 +169,33 @@ CREATE TABLE puzzle_generations (
   CONSTRAINT fk_pg_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
   CONSTRAINT fk_pg_requested_by FOREIGN KEY (requested_by_user_id) REFERENCES users(id) ON DELETE SET NULL,
   CONSTRAINT fk_pg_puzzle FOREIGN KEY (puzzle_id) REFERENCES puzzles(id) ON DELETE SET NULL
+) ENGINE=InnoDB;
+
+-- ===== Puzzle answers =====
+-- Every answer a signed-in reader types into a puzzle's "Your answer" box,
+-- right or wrong, with the explanation they may add. A puzzle counts as
+-- solved by a user once one row for the pair has is_correct = 1.
+CREATE TABLE puzzle_answers (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  puzzle_id INT NOT NULL,
+  user_id INT NOT NULL,
+  answer_text VARCHAR(255) NOT NULL,
+  explanation TEXT DEFAULT NULL COMMENT 'Optional: how the reader worked it out, in their own words',
+  is_correct TINYINT(1) NOT NULL DEFAULT 0,
+  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  KEY idx_pa_user_correct (user_id, is_correct, puzzle_id),
+  KEY idx_pa_puzzle (puzzle_id, is_correct),
+  CONSTRAINT fk_pa_puzzle FOREIGN KEY (puzzle_id) REFERENCES puzzles(id) ON DELETE CASCADE,
+  CONSTRAINT fk_pa_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+) ENGINE=InnoDB;
+
+-- ===== Trophies =====
+-- A trophy a user has won (keys in lib/TrophyManagement.php). Won once and
+-- kept: unpublishing a puzzle later does not take a trophy away.
+CREATE TABLE user_trophies (
+  user_id INT NOT NULL,
+  trophy_key VARCHAR(40) NOT NULL,
+  awarded_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (user_id, trophy_key),
+  CONSTRAINT fk_ut_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
 ) ENGINE=InnoDB;

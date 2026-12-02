@@ -66,10 +66,10 @@ class UserManagement {
     /**
      * Everyone who can be picked on the login form, by first name. Two people
      * with the same first name get their last initial added ("Eve R.").
-     * @return array<int,array{id:int,label:string}>
+     * @return array<int,array{id:int,label:string,avatar:string}>
      */
     public static function listForLogin(): array {
-        $rows = self::pdo()->query('SELECT id, first_name, last_name FROM users ORDER BY first_name, last_name, id')->fetchAll();
+        $rows = self::pdo()->query('SELECT id, first_name, last_name, avatar FROM users ORDER BY first_name, last_name, id')->fetchAll();
         $counts = array_count_values(array_map(static fn(array $r): string => mb_strtolower(trim((string)$r['first_name'])), $rows));
         $people = [];
         foreach ($rows as $r) {
@@ -78,7 +78,7 @@ class UserManagement {
             if ($counts[mb_strtolower($first)] > 1 && trim((string)$r['last_name']) !== '') {
                 $label .= ' ' . mb_strtoupper(mb_substr(trim((string)$r['last_name']), 0, 1)) . '.';
             }
-            $people[] = ['id' => (int)$r['id'], 'label' => $label];
+            $people[] = ['id' => (int)$r['id'], 'label' => $label, 'avatar' => (string)$r['avatar']];
         }
         return $people;
     }
@@ -360,6 +360,21 @@ class UserManagement {
             self::log('user.set_admin', $id, ['is_admin' => $isAdmin ? 1 : 0]);
         }
 
+        return $ok;
+    }
+
+    /** Choose the picture that stands for a user ('' = none). Keys: Avatars::OPTIONS. */
+    public static function setAvatar(UserContext $ctx, int $id, string $avatar): bool {
+        self::assertCanUpdate($ctx, $id);
+        require_once __DIR__ . '/Avatars.php';
+        if ($avatar !== '' && !Avatars::isValid($avatar)) {
+            throw new InvalidArgumentException('Pick one of the pictures.');
+        }
+        $st = self::pdo()->prepare('UPDATE users SET avatar = ? WHERE id = ?');
+        $ok = $st->execute([$avatar, $id]);
+        if ($ok) {
+            self::log('user.set_avatar', $id, ['avatar' => $avatar]);
+        }
         return $ok;
     }
 

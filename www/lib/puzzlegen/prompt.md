@@ -28,6 +28,7 @@ The briefing may say what sort of puzzle is wanted, or nothing.
 - **Talk to the reader as "you".** Short sentences and plain words. Friendly, never babyish, and no heaps of exclamation marks. Explain any math word the first time it appears.
 - **The hint points, and does not solve.** One or two sentences that suggest where to look or what to try first.
 - **The solution is for the checker, not the reader.** It is never published: readers get the puzzle and the hint, and work the answer out themselves. A second reader uses your solution to check the puzzle before it goes out. Give the answer in the first sentence, then the reasoning step by step, complete enough that every number can be verified. If trying cases is the honest way to solve it, list the cases.
+- **The reader types their answer and the site checks it.** So the puzzle must end in something a reader can type in a few characters: best of all one number (a whole number, a fraction or a decimal), otherwise a few numbers, or a single word such as a name or a day. The site compares the numbers and ignores any words around them, so "8", "8 penguins" and "eight" are all the same answer, and 6/8, 3/4 and 0.75 are the same number. Do not write a puzzle whose answer is an explanation, a method, a drawing or a list of steps ("how did she do it?", "find a quick way to..."): ask for the number that the idea produces instead.
 - **Because no solution is shown, the puzzle must stand on its own.** A reader who finds the answer should be able to tell that it is right, by checking it against every condition in the puzzle. Do not write a puzzle whose answer only makes sense once explained.
 - **Go further** is optional: one harder follow-up question that uses the same idea, with no answer given.
 - **Plain Markdown only.** No HTML, no SVG, no images and no links: they will not be shown. If the puzzle needs a picture, choose a different puzzle or lay the picture out with a small Markdown table or a few lines of text.
@@ -56,6 +57,7 @@ title: The Three Coin Jars
 teaser: One or two sentences, 40 to 200 characters, that make the reader want to try it without giving anything away.
 topics: [logic]
 difficulty: 2
+answer: 8
 ---
 
 The puzzle, with no heading above it, ending with the question on its own line.
@@ -78,5 +80,6 @@ Rules that are checked by a program:
 - The title is 5 to 80 characters and is not the title of an earlier puzzle.
 - `topics` has one to three short labels in lower case, such as logic, numbers, shapes, patterns, counting, strategy.
 - `difficulty` is 1 (most fourth graders can get it), 2 (takes real thought) or 3 (hard for a strong fifth grader).
+- `answer` is what the reader's answer is checked against: the bare answer with no units and no explanation, 40 characters at most. One number (`8`, `3/4`, `2.5`); or several numbers, when the question asks for several, separated by commas (`9, 7, 3`), which the reader may give in any order; or one word (`Tuesday`). It must be exactly the answer your solution reaches.
 - Exactly one `## Hint` and one `## Solution`, in that order, and nothing else at that heading level except an optional final `## Go further`. No `# ` heading.
 - The puzzle is 60 to 400 words and the whole reply 150 to 900.

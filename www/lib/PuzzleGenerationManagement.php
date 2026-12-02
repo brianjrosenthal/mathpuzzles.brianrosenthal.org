@@ -13,7 +13,7 @@ require_once __DIR__ . '/SiteResolver.php';
 /**
  * The "Write me a puzzle" button: asks Claude for a puzzle and publishes it on
  * the child's site. The puzzle has a hint but no solution: readers work the
- * answer out. All SQL for puzzle_generations lives here.
+ * answer out and type it in to be checked. All SQL for puzzle_generations lives here.
  *
  * Writing a puzzle takes a minute or two, longer than a web request should
  * last, so it runs as a background job:
@@ -297,8 +297,10 @@ final class PuzzleGenerationManagement {
                     'difficulty' => (int)($p['difficulty'] ?? PuzzleManagement::MIN_DIFFICULTY),
                     'question_markdown' => (string)($p['question_markdown'] ?? ''),
                     'hint_markdown' => (string)($p['hint_markdown'] ?? ''),
-                    // Written puzzles carry no solution: readers work the answer out.
+                    // Written puzzles carry no solution: readers work the answer
+                    // out, type it in, and it is checked against 'answer'.
                     'solution_markdown' => '',
+                    'answer' => mb_substr((string)($p['answer'] ?? ''), 0, 255),
                     'further_markdown' => (string)($p['further_markdown'] ?? ''),
                     'is_published' => true,
                 ]);

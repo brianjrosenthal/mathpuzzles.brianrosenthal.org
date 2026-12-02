@@ -54,16 +54,8 @@ header_html('Site settings');
     <?= ManageUI::markdownFieldHtml('about_markdown', 'About page', (string)$form['about_markdown'], 'who you are and what kind of puzzles you write') ?>
 
     <div class="stack" style="gap:6px">
-      <label style="margin:0">Accent colour <span class="hint">colours the star by your site's name, the topics and the difficulty stars</span></label>
-      <div class="scheme-picker">
-        <?php foreach (SiteManagement::ACCENTS as $key => $accent): ?>
-          <label class="scheme-option" style="--swatch:<?=h($accent['color'])?>">
-            <input type="radio" name="accent_color" value="<?=h($key)?>" <?= $form['accent_color'] === $key ? 'checked' : '' ?>>
-            <span class="scheme-swatch" aria-hidden="true">&#10022;</span>
-            <span class="scheme-label"><?=h($accent['label'])?></span>
-          </label>
-        <?php endforeach; ?>
-      </div>
+      <label style="margin:0">Colours <span class="hint">the look of your whole site</span></label>
+      <?= ManageUI::schemePickerHtml((string)$form['accent_color']) ?>
     </div>
 
     <label class="inline">

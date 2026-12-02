@@ -8,6 +8,7 @@ require_once __DIR__ . '/SiteManagement.php';
 require_once __DIR__ . '/SiteResolver.php';
 require_once __DIR__ . '/PuzzleManagement.php';
 require_once __DIR__ . '/PuzzleGenerationManagement.php';
+require_once __DIR__ . '/Avatars.php';
 
 /**
  * Helpers shared by the /manage/ authoring pages: whose content is being
@@ -139,6 +140,9 @@ final class ManageUI {
               . '</label>';
         $html .= self::markdownFieldHtml('question_markdown', 'The puzzle', (string)($form['question_markdown'] ?? ''),
             'tell the story, then end with the question to figure out');
+        $html .= '<label>The answer <span class="hint">so readers can type theirs and have it checked. Just the answer: 8, or 3/4, or 9, 7, 3. Any way of writing the same number counts (8 penguins, eight, 6/8 for 3/4). Left blank, the puzzle has no answer box.</span>'
+               . '<input type="text" name="answer" value="' . h((string)($form['answer'] ?? '')) . '" maxlength="255" autocomplete="off" placeholder="e.g. 8">'
+               . '</label>';
         $html .= self::markdownFieldHtml('hint_markdown', 'Hint', (string)($form['hint_markdown'] ?? ''),
             'a nudge for someone who is stuck; hidden until they open it', null, 4);
         $html .= self::markdownFieldHtml('solution_markdown', 'Solution', (string)($form['solution_markdown'] ?? ''),
@@ -182,10 +186,36 @@ final class ManageUI {
              . '</form></div>';
     }
 
+    /**
+     * Radio buttons for the site's colour scheme (SiteManagement::ACCENTS),
+     * each a small sample of the page: its paper, its ink and its accent.
+     */
+    public static function schemePickerHtml(string $selected): string {
+        $html = '<div class="scheme-picker">';
+        foreach (SiteManagement::ACCENTS as $key => $scheme) {
+            $html .= '<label class="scheme-option" style="--swatch:' . h($scheme['color'][0]) . ';--swatch-paper:' . h($scheme['paper'][0]) . ';--swatch-ink:' . h($scheme['ink'][0]) . '">'
+                   . '<input type="radio" name="accent_color" value="' . h($key) . '"' . ($selected === $key ? ' checked' : '') . '>'
+                   . '<span class="scheme-swatch" aria-hidden="true"><b>&#10022;</b> Aa</span>'
+                   . '<span class="scheme-label">' . h($scheme['label']) . '</span></label>';
+        }
+        return $html . '</div>';
+    }
+
+    /** Radio buttons for the user's picture (Avatars::OPTIONS). */
+    public static function avatarPickerHtml(string $selected): string {
+        $html = '<div class="avatar-picker">';
+        foreach (array_keys(Avatars::OPTIONS) as $key) {
+            $html .= '<label class="avatar-option" title="' . h(Avatars::label($key)) . '">'
+                   . '<input type="radio" name="avatar" value="' . h($key) . '"' . ($selected === $key ? ' checked' : '') . ' required>'
+                   . Avatars::svg($key, 84, '', Avatars::label($key)) . '</label>';
+        }
+        return $html . '</div>';
+    }
+
     /** The puzzle fields of a submitted form, as PuzzleManagement expects them. */
     public static function puzzleDataFromPost(): array {
         $data = [];
-        foreach (['title', 'teaser', 'topics', 'question_markdown', 'hint_markdown', 'solution_markdown', 'further_markdown'] as $field) {
+        foreach (['title', 'teaser', 'topics', 'question_markdown', 'hint_markdown', 'solution_markdown', 'further_markdown', 'answer'] as $field) {
             $data[$field] = (string)($_POST[$field] ?? '');
         }
         $data['difficulty'] = (int)($_POST['difficulty'] ?? PuzzleManagement::MIN_DIFFICULTY);

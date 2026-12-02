@@ -9,6 +9,8 @@ require_once __DIR__ . '/SiteResolver.php';
 require_once __DIR__ . '/SiteUI.php';
 require_once __DIR__ . '/PuzzleManagement.php';
 require_once __DIR__ . '/PuzzleGenerationManagement.php';
+require_once __DIR__ . '/PuzzleAnswerManagement.php';
+require_once __DIR__ . '/TrophyManagement.php';
 
 /**
  * Renders the public pages of a child's site from a resolved site
@@ -69,6 +71,8 @@ final class SitePages {
             // A custom domain is the child's own place: no link back to the directory.
             'directory_url' => empty($resolved['is_custom_domain']) || !empty($resolved['is_subdomain']) ? SiteResolver::directoryUrl() : null,
             'canonical' => rtrim(SiteResolver::canonicalHomeUrl($site), '/'),
+            // Which puzzles the signed-in reader has already solved: id => true.
+            'solved' => PuzzleAnswerManagement::solvedPuzzleIds($ctx->id),
         ];
 
         switch ($route['page']) {
@@ -107,6 +111,21 @@ final class SitePages {
         SiteUI::footerHtml($view['site'], $view['base'], $view['owner'], $view['can_edit'], $view['directory_url']);
     }
 
+    /** What the "Your answer" box needs for one puzzle, or null when it has no answer to check. */
+    private static function answering(array $view, array $puzzle): ?array {
+        if (!PuzzleAnswerManagement::canBeAnswered($puzzle)) {
+            return null;
+        }
+        $solved = isset($view['solved'][(int)$puzzle['id']]);
+        return [
+            'solved' => $solved,
+            'solvers' => PuzzleAnswerManagement::solverCount((int)$puzzle['id']),
+            // Other people's explanations would give the answer away, so only
+            // someone who has solved it (or owns it) gets to read them.
+            'explanations' => $solved || $view['can_edit'] ? PuzzleAnswerManagement::explanationsFor((int)$puzzle['id']) : null,
+        ];
+    }
+
     private static function newPuzzleAction(array $view, string $here): array {
         return ['label' => '+ New puzzle', 'url' => '/manage/puzzle_add.php?user_id=' . (int)$view['site']['user_id'] . '&next=' . urlencode($here)];
     }
@@ -136,21 +155,26 @@ final class SitePages {
             }
             echo '<p>The first puzzle is on its way. Bring a pencil and a scrap of paper.</p>';
         } else {
-            echo SiteUI::puzzleArticleHtml($published[0]);
+            echo SiteUI::puzzleArticleHtml($published[0], self::answering($view, $published[0]));
         }
 
         echo '<section class="archive">';
         if ($drafts !== []) {
-            echo '<h2>Your drafts</h2>' . SiteUI::puzzleListHtml($drafts, $view['base']);
+            echo '<h2>Your drafts</h2>' . SiteUI::puzzleListHtml($drafts, $view['base'], $view['solved']);
         }
         $earlier = array_slice($published, 1, self::HOME_EARLIER_COUNT);
         if ($earlier !== []) {
-            echo '<h2>Earlier puzzles</h2>' . SiteUI::puzzleListHtml($earlier, $view['base']);
+            echo '<h2>Earlier puzzles</h2>' . SiteUI::puzzleListHtml($earlier, $view['base'], $view['solved']);
         }
         if ($published !== []) {
             echo '<a href="' . self::h(SiteResolver::archiveUrl($view['base'])) . '">All puzzles</a>';
         }
         echo '</section>';
+
+        $ownerName = trim((string)($view['owner']['first_name'] ?? ''));
+        $mine = (int)($view['owner']['id'] ?? 0) === (int)(current_user()['id'] ?? -1);
+        echo SiteUI::trophyShelfHtml(TrophyManagement::shelfFor((int)$site['user_id']),
+            $mine ? 'My trophies' : ($ownerName !== '' ? $ownerName . "'s trophies" : 'Trophies'));
 
         self::close($view);
     }
@@ -167,7 +191,7 @@ final class SitePages {
         }
         foreach (PuzzleManagement::groupByTopic($puzzles) as $topic => $group) {
             echo '<section><h2 class="topic-heading">' . self::h($topic === '' ? 'More puzzles' : $topic) . '</h2>'
-               . SiteUI::puzzleListHtml($group, $view['base']) . '</section>';
+               . SiteUI::puzzleListHtml($group, $view['base'], $view['solved']) . '</section>';
         }
 
         self::close($view);
@@ -187,7 +211,7 @@ final class SitePages {
         ] : [];
         self::open($view, (string)$puzzle['title'], '/puzzles/' . rawurlencode((string)$puzzle['slug']) . '/', $actions);
 
-        echo SiteUI::puzzleArticleHtml($puzzle);
+        echo SiteUI::puzzleArticleHtml($puzzle, self::answering($view, $puzzle));
         // Visitors move between published puzzles only; a draft has no neighbours.
         $neighbors = $published ? PuzzleManagement::neighbors($puzzle, false) : ['older' => null, 'newer' => null];
         echo SiteUI::olderNewerHtml($neighbors['older'], $neighbors['newer'], $view['base']);

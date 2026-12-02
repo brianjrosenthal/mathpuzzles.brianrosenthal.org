@@ -60,6 +60,17 @@ if ($publicComputer) {
 }
 ActivityLog::log(UserContext::getLoggedInUserContext(), 'user.login', $loginContext);
 
+// Anything they earned while away (or before trophies existed) is handed
+// out now and celebrated on the page they land on.
+require_once __DIR__ . '/lib/TrophyManagement.php';
+TrophyManagement::awardAndRemember(UserContext::getLoggedInUserContext(), (int)$u['id']);
+
+// Someone who has not chosen a picture yet does that first.
+if ((string)($u['avatar'] ?? '') === '') {
+    header('Location: /profile/look.php?welcome=1');
+    exit;
+}
+
 // Always to the person's own site first, whatever page they were heading for
 // (?next= only brings a failed attempt back to the same form). Someone
 // without a site, such as an admin, lands on the authoring area.
