@@ -18,6 +18,7 @@ require_once __DIR__ . '/../../www/lib/Avatars.php';
 require_once __DIR__ . '/../../www/lib/TrophyManagement.php';
 require_once __DIR__ . '/../../www/lib/PuzzleAnswerManagement.php';
 require_once __DIR__ . '/../../www/lib/SiteUI.php';
+require_once __DIR__ . '/../../www/lib/LeaderboardManagement.php';
 require_once __DIR__ . '/../../www/lib/PuzzleGenerationManagement.php';
 require_once __DIR__ . '/../../www/lib/MigrationRunner.php';
 

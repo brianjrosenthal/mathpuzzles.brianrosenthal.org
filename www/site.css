@@ -232,3 +232,21 @@ summary::marker { color: var(--accent); }
 .trophy-icon .t-tick { stroke: #b9b9b0; stroke-width: 4; stroke-linecap: round; stroke-linejoin: round; }
 .trophy.won .t-tick { stroke: #a66f00; }
 .meta .level { margin-left: .35em; }
+
+/* ===== Leaderboard (SiteUI::leaderboardHtml) ===== */
+.leaderboard { list-style: none; padding: 0; margin: 0 0 2rem; }
+.leaderboard li { display: flex; align-items: center; gap: .9rem; padding: .6rem .8rem; border-top: 1px solid var(--line); }
+.leaderboard li:last-child { border-bottom: 1px solid var(--line); }
+.lb-rank { flex: none; width: 2.2rem; text-align: center; font-family: 'DM Serif Text', Georgia, serif; font-size: 1.5rem; color: var(--muted); }
+.lb-who { flex: 1; min-width: 0; font-weight: 700; }
+.lb-who i { font-weight: 400; color: var(--muted); }
+.lb-who small { display: block; font-weight: 400; font-size: .85rem; color: var(--muted); }
+.lb-points { flex: none; text-align: right; font-size: .9rem; color: var(--muted); }
+.lb-points b { display: block; font-family: 'DM Serif Text', Georgia, serif; font-weight: 400; font-size: 1.7rem; line-height: 1; color: var(--ink); }
+.leaderboard .top .lb-rank { color: var(--paper); border-radius: 50%; height: 2.2rem; line-height: 2.2rem; font-size: 1.2rem; }
+.leaderboard .top-1 .lb-rank { background: #d9a400; }
+.leaderboard .top-2 .lb-rank { background: #8d99a6; }
+.leaderboard .top-3 .lb-rank { background: #b0733c; }
+.leaderboard .me { background: var(--soft); border-radius: .6rem; }
+.lb-rules { font-size: 1rem; }
+.lb-rules h2 { font-size: 1.4rem; }

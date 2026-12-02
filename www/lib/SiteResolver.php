@@ -234,6 +234,11 @@ final class SiteResolver {
         return $basePath . '/about/';
     }
 
+    /** The leaderboard: one board for all the sites, shown inside whichever site you are on. */
+    public static function leaderboardUrl(string $basePath): string {
+        return $basePath . '/leaderboard/';
+    }
+
     public static function feedUrl(string $basePath): string {
         return $basePath . '/rss.xml';
     }
@@ -245,6 +250,7 @@ final class SiteResolver {
      *   'puzzles/{slug}'  -> ['page' => 'puzzle', 'slug' => ...]
      *   'about'           -> ['page' => 'about']
      *   'rss.xml'         -> ['page' => 'feed']
+     *   'leaderboard'     -> ['page' => 'leaderboard']  (the same board on every site)
      * Null for anything else, so the router can 404.
      *
      * @return ?array{page:string,slug?:string}
@@ -255,7 +261,7 @@ final class SiteResolver {
             case 0:
                 return ['page' => 'home'];
             case 1:
-                $pages = ['puzzles' => 'archive', 'about' => 'about', 'rss.xml' => 'feed'];
+                $pages = ['puzzles' => 'archive', 'about' => 'about', 'rss.xml' => 'feed', 'leaderboard' => 'leaderboard'];
                 return isset($pages[$segments[0]]) ? ['page' => $pages[$segments[0]]] : null;
             case 2:
                 if ($segments[0] === 'puzzles' && Slugger::isValid($segments[1])) {

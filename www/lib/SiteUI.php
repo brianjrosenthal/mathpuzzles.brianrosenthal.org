@@ -10,6 +10,7 @@ require_once __DIR__ . '/MarkdownRenderer.php';
 require_once __DIR__ . '/PuzzleManagement.php';
 require_once __DIR__ . '/PuzzleAnswerManagement.php';
 require_once __DIR__ . '/TrophyManagement.php';
+require_once __DIR__ . '/LeaderboardManagement.php';
 require_once __DIR__ . '/UserManagement.php';
 require_once __DIR__ . '/Avatars.php';
 
@@ -73,6 +74,7 @@ final class SiteUI {
         echo '<nav class="site-nav">'
            . '<a href="' . self::h(SiteResolver::archiveUrl($basePath)) . '">All puzzles</a>'
            . '<a href="' . self::h(SiteResolver::aboutUrl($basePath)) . '">About</a>'
+           . '<a href="' . self::h(SiteResolver::leaderboardUrl($basePath)) . '">Leaderboard</a>'
            . self::viewerChipHtml($site)
            . '</nav>';
         echo '</header>';
@@ -385,13 +387,58 @@ final class SiteUI {
     }
 
     /**
+     * The leaderboard table and how points are won. The same on every site;
+     * the row of whoever is looking is marked.
+     * @param array $standings rows from LeaderboardManagement::standings()
+     */
+    public static function leaderboardHtml(array $standings): string {
+        $me = (int)(current_user()['id'] ?? 0);
+        $html = '<h1>Leaderboard</h1>';
+        if ($standings === []) {
+            return $html . '<p class="empty">Nobody is on the board yet.</p>';
+        }
+        $html .= '<ol class="leaderboard">';
+        foreach ($standings as $row) {
+            $mine = $row['user_id'] === $me;
+            $home = SiteResolver::publicHomeUrl(['slug' => $row['slug'], 'domain' => $row['domain']]);
+            $html .= '<li class="' . ($row['rank'] <= 3 && $row['points'] > 0 ? 'top top-' . $row['rank'] : '') . ($mine ? ' me' : '') . '">'
+                   . '<span class="lb-rank">' . $row['rank'] . '</span>'
+                   . Avatars::svg($row['avatar'], 48, $row['first_name'])
+                   . '<span class="lb-who"><a href="' . self::h($home) . '">' . self::h($row['first_name']) . '</a>' . ($mine ? ' <i>(you)</i>' : '')
+                   . '<small>' . self::countLabel($row['solved'], 'puzzle') . ' solved'
+                   . ($row['trophies'] > 0 ? ' · ' . self::countLabel($row['trophies'], 'trophy') : '') . '</small></span>'
+                   . '<span class="lb-points"><b>' . $row['points'] . '</b> ' . ($row['points'] === 1 ? 'point' : 'points') . '</span>'
+                   . '</li>';
+        }
+        $html .= '</ol>';
+        $per = LeaderboardManagement::POINTS_PER_STAR;
+        $html .= '<section class="lb-rules"><h2>How to get points</h2><ul>'
+               . '<li>Solve a puzzle on someone else\'s site: <b>' . $per . '</b> for an easy one, <b>' . (2 * $per) . '</b> for a medium one, <b>' . (3 * $per) . '</b> for a hard one.</li>'
+               . '<li>Every time someone else solves one of <em>your</em> puzzles: <b>' . LeaderboardManagement::AUTHOR_POINTS . '</b> for you.</li>'
+               . '</ul><p class="small">Your own puzzles do not count, so go and visit the other sites.</p></section>';
+        return $html;
+    }
+
+    /** The leaderboard on the main site, outside any child's site. */
+    public static function leaderboardPage(array $standings): void {
+        $appTitle = Settings::siteTitle();
+        echo self::headHtml('Leaderboard · ' . $appTitle);
+        echo '<header class="site-header"><a class="brand" href="/"><b aria-hidden="true">✦</b> ' . self::h($appTitle) . '</a>'
+           . '<nav class="site-nav"><a href="/">All the sites</a></nav></header>';
+        echo '<main class="site-main">' . self::leaderboardHtml($standings) . '</main>';
+        echo '<footer class="site-footer"><span>' . self::h($appTitle) . '</span><span class="site-footer-links"><a href="/logout.php">Log out</a></span></footer>';
+        echo ApplicationUI::jsScript('/main.js') . '</body></html>';
+    }
+
+    /**
      * The main site's front page: a link to every public site.
      * @param array $sites rows from SiteManagement::listPublicSitesForDirectory()
      */
     public static function directoryPage(array $sites): void {
         $appTitle = Settings::siteTitle();
         echo self::headHtml($appTitle);
-        echo '<header class="site-header"><a class="brand" href="/"><b aria-hidden="true">✦</b> ' . self::h($appTitle) . '</a></header>';
+        echo '<header class="site-header"><a class="brand" href="/"><b aria-hidden="true">✦</b> ' . self::h($appTitle) . '</a>'
+           . '<nav class="site-nav"><a href="/leaderboard/">Leaderboard</a></nav></header>';
         echo '<main class="site-main">';
         echo '<h1>' . self::h($appTitle) . '</h1>';
         echo '<p>Puzzles written by kids, for anyone who enjoys figuring things out. Pick a site, grab a pencil and some scrap paper, and try one.</p>';

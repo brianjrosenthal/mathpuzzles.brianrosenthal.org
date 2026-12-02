@@ -112,6 +112,7 @@ final class SiteManagementTest extends TestCase
         foreach ([
             ['admin', ''],                                   // reserved slug
             ['puzzles', ''],                                 // a page every site has
+            ['leaderboard', ''],                             // and the board's address on the main site
             ['lilly', ''],                                   // taken slug
             ['charlie', 'puzzles.lillyrosenthal.org'],       // taken domain
             ['charlie', MAIN_HOST],                          // the main host

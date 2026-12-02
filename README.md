@@ -41,6 +41,12 @@ No framework and no build step. The app is modelled on kidsthatteach.org
 - **Trophies.** Won for posting 1, 2, 5 and 10 puzzles and for solving 1, 5,
   10 and 25 (`lib/TrophyManagement.php`), celebrated when won, and shown on a
   shelf on each child's homepage.
+- **Leaderboard.** One board for all the sites, at `/leaderboard/` on the
+  main site and inside every child's site. Points: 10, 20 or 30 for solving an
+  easy, medium or hard puzzle on someone else's site, and 5 to a puzzle's
+  author each time someone else solves it. Your own puzzles earn nothing.
+  Worked out from the recorded answers (`lib/LeaderboardManagement.php`);
+  nothing is stored.
 - **My look.** Everyone picks one of ten pictures (five monsters, five
   unicorns, drawn in `lib/Avatars.php`) and a colour scheme for their site; a
   first sign-in goes there before anything else. The login form shows the

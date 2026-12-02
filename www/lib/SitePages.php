@@ -11,6 +11,7 @@ require_once __DIR__ . '/PuzzleManagement.php';
 require_once __DIR__ . '/PuzzleGenerationManagement.php';
 require_once __DIR__ . '/PuzzleAnswerManagement.php';
 require_once __DIR__ . '/TrophyManagement.php';
+require_once __DIR__ . '/LeaderboardManagement.php';
 
 /**
  * Renders the public pages of a child's site from a resolved site
@@ -35,6 +36,13 @@ final class SitePages {
         if ($site === null) {
             if ((string)$resolved['path'] === '') {
                 SiteUI::directoryPage(SiteManagement::listPublicSitesForDirectory());
+            } elseif (trim((string)$resolved['path'], '/') === 'leaderboard') {
+                // The same board as on every site; like the sites, for signed-in people only.
+                if (!current_user()) {
+                    header('Location: /login.php?next=' . urlencode('/leaderboard/'));
+                    return;
+                }
+                SiteUI::leaderboardPage(LeaderboardManagement::standings());
             } else {
                 SiteUI::notFoundPage(null, '', 'There is no page here.');
             }
@@ -93,6 +101,11 @@ final class SitePages {
                 return;
             case 'feed':
                 self::feed($view);
+                return;
+            case 'leaderboard':
+                self::open($view, 'Leaderboard', '/leaderboard/', []);
+                echo SiteUI::leaderboardHtml(LeaderboardManagement::standings());
+                self::close($view);
                 return;
             case 'puzzle':
                 $puzzle = PuzzleManagement::findBySlug((int)$site['user_id'], (string)$route['slug']);

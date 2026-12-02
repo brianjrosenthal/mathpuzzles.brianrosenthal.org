@@ -9,6 +9,7 @@ require_once __DIR__ . '/config.php';
 require_once __DIR__ . '/lib/Application.php';
 require_once __DIR__ . '/lib/PuzzleAnswerManagement.php';
 require_once __DIR__ . '/lib/SiteUI.php';
+require_once __DIR__ . '/lib/LeaderboardManagement.php';
 Application::init();
 
 $wantsJson = strpos((string)($_SERVER['HTTP_ACCEPT'] ?? ''), 'application/json') !== false;
@@ -55,18 +56,24 @@ if (!$result['correct']) {
     ], 'wrong');
 }
 
+// Leaderboard points: only for the first solve of someone else's puzzle.
+$solvedPuzzle = (array)PuzzleManagement::findById($puzzleId);
+$earned = $result['first_time'] && (int)($solvedPuzzle['user_id'] ?? 0) !== $ctx->id
+    ? ' +' . LeaderboardManagement::pointsFor($solvedPuzzle) . ' points'
+    : '';
+
 // Trophies for a reader without JavaScript are celebrated on the page they land on.
 if (!$wantsJson && $result['trophies'] !== []) {
     $_SESSION['new_trophies'] = array_merge($_SESSION['new_trophies'] ?? [], $result['trophies']);
 }
 answer_reply($wantsJson, $back, [
     'ok' => true, 'correct' => true, 'first_time' => $result['first_time'],
-    'message' => $result['first_time'] ? 'You got it!' : 'Right again!',
+    'message' => $result['first_time'] ? 'You got it!' . $earned : 'Right again!',
     'solvers' => SiteUI::solversLabel(PuzzleAnswerManagement::solverCount($puzzleId)),
     'trophies' => array_map(static fn(array $t): array => [
         'title' => $t['title'], 'how' => $t['how'], 'icon_svg' => SiteUI::trophyIconSvg((string)$t['icon']),
     ], $result['trophies']),
     // Now that they have solved it they may read the solution and how others did.
-    'solution_html' => SiteUI::solutionHtml((array)PuzzleManagement::findById($puzzleId)),
+    'solution_html' => SiteUI::solutionHtml($solvedPuzzle),
     'explanations_html' => SiteUI::explanationsHtml(PuzzleAnswerManagement::explanationsFor($puzzleId)),
 ], 'right');

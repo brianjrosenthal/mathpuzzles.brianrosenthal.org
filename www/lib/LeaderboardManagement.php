@@ -1,0 +1,75 @@
+<?php
+declare(strict_types=1);
+
+require_once __DIR__ . '/../config.php';
+
+/**
+ * The leaderboard: everyone with a public site, ranked by points. Points are
+ * worked out from what is already recorded (puzzle_answers, puzzles), so there
+ * is nothing to keep in step and deleting a puzzle takes its points with it.
+ *
+ * Points come only from things that involve someone else, so nobody can climb
+ * by pressing "Write me a puzzle" and answering their own:
+ *
+ *   - solving a puzzle on someone else's site: 10, 20 or 30 for an easy,
+ *     medium or hard one, once per puzzle;
+ *   - someone else solving one of your puzzles: 5 for you, once per solver
+ *     per puzzle.
+ *
+ * All SQL for the leaderboard lives here.
+ */
+final class LeaderboardManagement {
+
+    /** Points for solving someone else's puzzle, per star of its difficulty. */
+    public const POINTS_PER_STAR = 10;
+    /** Points to a puzzle's author each time someone else solves it. */
+    public const AUTHOR_POINTS = 5;
+
+    /** What a puzzle is worth to someone who solves it (and does not own it). */
+    public static function pointsFor(array $puzzle): int {
+        return self::POINTS_PER_STAR * max(1, (int)$puzzle['difficulty']);
+    }
+
+    /**
+     * Everyone with a public site, best first. Ties share a rank ("1, 2, 2, 4").
+     *
+     * @return array<int,array{rank:int,user_id:int,first_name:string,avatar:string,slug:string,domain:?string,
+     *                         site_title:string,points:int,solved:int,solved_by_others:int,trophies:int}>
+     */
+    public static function standings(): array {
+        // One row per (solver, puzzle) solved, where the puzzle is someone else's.
+        $solves = "(SELECT DISTINCT a.user_id AS solver_id, a.puzzle_id, p.user_id AS author_id, p.difficulty
+                    FROM puzzle_answers a JOIN puzzles p ON p.id = a.puzzle_id
+                    WHERE a.is_correct = 1 AND p.user_id <> a.user_id)";
+        $rows = pdo()->query(
+            "SELECT u.id AS user_id, u.first_name, u.avatar, s.slug, s.domain, s.title AS site_title,
+                    COALESCE(sv.points, 0) + COALESCE(au.points, 0) AS points,
+                    COALESCE(sv.solved, 0) AS solved,
+                    COALESCE(au.solved_by_others, 0) AS solved_by_others,
+                    (SELECT COUNT(*) FROM user_trophies t WHERE t.user_id = u.id) AS trophies
+             FROM sites s
+             JOIN users u ON u.id = s.user_id
+             LEFT JOIN (SELECT solver_id, SUM(" . self::POINTS_PER_STAR . " * difficulty) AS points, COUNT(*) AS solved
+                        FROM $solves x GROUP BY solver_id) sv ON sv.solver_id = u.id
+             LEFT JOIN (SELECT author_id, " . self::AUTHOR_POINTS . " * COUNT(*) AS points, COUNT(*) AS solved_by_others
+                        FROM $solves y GROUP BY author_id) au ON au.author_id = u.id
+             WHERE s.is_public = 1
+             ORDER BY points DESC, solved DESC, u.first_name, u.id"
+        )->fetchAll();
+
+        $rank = 0;
+        $previous = null;
+        foreach ($rows as $i => &$row) {
+            foreach (['user_id', 'points', 'solved', 'solved_by_others', 'trophies'] as $number) {
+                $row[$number] = (int)$row[$number];
+            }
+            if ($row['points'] !== $previous) {
+                $rank = $i + 1;
+                $previous = $row['points'];
+            }
+            $row['rank'] = $rank;
+        }
+        unset($row);
+        return $rows;
+    }
+}

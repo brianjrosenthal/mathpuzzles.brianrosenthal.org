@@ -157,6 +157,8 @@ final class SiteResolverTest extends TestCase
         $this->assertSame(['page' => 'puzzle', 'slug' => 'the-ribbon-loop'], SiteResolver::parseSitePath('/puzzles/the-ribbon-loop/'));
         $this->assertSame(['page' => 'about'], SiteResolver::parseSitePath('about'));
         $this->assertSame(['page' => 'feed'], SiteResolver::parseSitePath('rss.xml'));
+        $this->assertSame(['page' => 'leaderboard'], SiteResolver::parseSitePath('leaderboard/'));
+        $this->assertSame('/eve/leaderboard/', SiteResolver::leaderboardUrl('/eve'));
         $this->assertNull(SiteResolver::parseSitePath('nothing-here'));
         $this->assertNull(SiteResolver::parseSitePath('puzzles/Bad Slug'));
         $this->assertNull(SiteResolver::parseSitePath('puzzles/a/b'));

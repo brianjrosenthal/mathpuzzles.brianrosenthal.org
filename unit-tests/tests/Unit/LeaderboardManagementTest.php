@@ -1,0 +1,93 @@
+<?php
+declare(strict_types=1);
+
+use PHPUnit\Framework\TestCase;
+
+final class LeaderboardManagementTest extends TestCase
+{
+    private UserContext $eve;
+    private UserContext $dean;
+    private UserContext $nia;
+
+    protected function setUp(): void
+    {
+        test_reset_all();
+        $_SESSION = [];
+        $admin = test_seed_admin();                       // no site: never on the board
+        $this->eve = test_seed_user('eve@example.com', 'Eve');
+        $this->dean = test_seed_user('dean@example.com', 'Dean');
+        $this->nia = test_seed_user('nia@example.com', 'Nia');
+        foreach ([$this->eve, $this->dean, $this->nia] as $u) {
+            SiteManagement::createForUser($u, $u->id, 'site', 'Site');
+        }
+    }
+
+    private function puzzle(UserContext $owner, string $title, int $stars, string $answer = '1'): int
+    {
+        return PuzzleManagement::create($owner, $owner->id, [
+            'title' => $title, 'question_markdown' => 'q', 'answer' => $answer, 'difficulty' => $stars, 'is_published' => true,
+        ]);
+    }
+
+    private function board(): array
+    {
+        return array_column(LeaderboardManagement::standings(), null, 'first_name');
+    }
+
+    public function testEveryoneWithAPublicSiteIsListedEvenWithNoPoints(): void
+    {
+        $board = LeaderboardManagement::standings();
+        $this->assertSame(['Dean', 'Eve', 'Nia'], array_column($board, 'first_name'), 'alphabetical while nobody has points; the admin has no site');
+        $this->assertSame([1, 1, 1], array_column($board, 'rank'), 'all tied');
+        $this->assertSame([0, 0, 0], array_column($board, 'points'));
+
+        SiteManagement::updateSiteContent($this->nia, (int)SiteManagement::findByUserId($this->nia->id)['id'], ['is_public' => false]);
+        $this->assertSame(['Dean', 'Eve'], array_column(LeaderboardManagement::standings(), 'first_name'), 'a hidden site is not shown');
+    }
+
+    public function testPointsForSolvingOthersPuzzlesByDifficultyAndForBeingSolved(): void
+    {
+        $easy = $this->puzzle($this->eve, 'Easy', 1);
+        $hard = $this->puzzle($this->eve, 'Hard', 3);
+        $deans = $this->puzzle($this->dean, 'Deans', 2);
+
+        PuzzleAnswerManagement::submit($this->dean, $easy, '1');     // Dean +10, Eve +5
+        PuzzleAnswerManagement::submit($this->dean, $hard, '1');     // Dean +30, Eve +5
+        PuzzleAnswerManagement::submit($this->dean, $hard, 'one');   // again: nothing more
+        PuzzleAnswerManagement::submit($this->dean, $hard, '7');     // a wrong try: nothing
+        PuzzleAnswerManagement::submit($this->dean, $deans, '1');    // his own: nothing
+        PuzzleAnswerManagement::submit($this->nia, $deans, '1');     // Nia +20, Dean +5
+        PuzzleAnswerManagement::submit($this->nia, $easy, '2');      // wrong: nothing
+
+        $board = $this->board();
+        $this->assertSame(45, $board['Dean']['points']);
+        $this->assertSame(2, $board['Dean']['solved'], 'other people\'s puzzles only');
+        $this->assertSame(1, $board['Dean']['solved_by_others']);
+        $this->assertSame(20, $board['Nia']['points']);
+        $this->assertSame(10, $board['Eve']['points']);
+        $this->assertSame(2, $board['Eve']['solved_by_others']);
+
+        $this->assertSame(['Dean', 'Nia', 'Eve'], array_column(LeaderboardManagement::standings(), 'first_name'));
+        $this->assertSame([1, 2, 3], array_column(LeaderboardManagement::standings(), 'rank'));
+        $this->assertGreaterThan(0, $board['Dean']['trophies']);
+    }
+
+    public function testTiesShareARankAndDeletingAPuzzleTakesItsPointsAway(): void
+    {
+        $a = $this->puzzle($this->eve, 'A', 2);
+        PuzzleAnswerManagement::submit($this->dean, $a, '1');
+        PuzzleAnswerManagement::submit($this->nia, $a, '1');
+        $standings = LeaderboardManagement::standings();
+        $this->assertSame(['Dean' => 20, 'Nia' => 20, 'Eve' => 10], array_column($standings, 'points', 'first_name'));
+        $this->assertSame([1, 1, 3], array_column($standings, 'rank'), 'two firsts, then third');
+
+        PuzzleManagement::delete($this->eve, $a);
+        $this->assertSame([0, 0, 0], array_column(LeaderboardManagement::standings(), 'points'));
+    }
+
+    public function testAPuzzleIsWorthTenPointsAStar(): void
+    {
+        $this->assertSame(10, LeaderboardManagement::pointsFor(['difficulty' => 1]));
+        $this->assertSame(30, LeaderboardManagement::pointsFor(['difficulty' => 3]));
+    }
+}
