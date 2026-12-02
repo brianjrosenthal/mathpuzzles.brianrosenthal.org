@@ -54,7 +54,8 @@ try {
         'automatic_after_password_setup' => true
     ]);
 
-    header('Location: /manage/');
+    // Their first time in: on to choosing a picture and colours.
+    header('Location: ' . after_sign_in_url($user));
     exit;
 
 } catch (Throwable $e) {

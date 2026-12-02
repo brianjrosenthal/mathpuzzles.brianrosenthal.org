@@ -15,7 +15,7 @@ function h($s) {
 
 // If already logged in, redirect to home
 if (current_user()) {
-    header('Location: /manage/');
+    header('Location: ' . after_sign_in_url(current_user()));
     exit;
 }
 

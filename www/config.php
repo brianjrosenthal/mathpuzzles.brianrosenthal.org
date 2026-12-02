@@ -171,6 +171,21 @@ function establish_login_session(array $user, bool $isSuper = false, bool $publi
     }
 }
 
+// Where someone goes straight after signing in, however they signed in (the
+// login form, the link in their activation email): to choosing their picture
+// and colours if they have not yet, otherwise to their own site. Someone with
+// a picture but no site, which only an old admin account can be, goes to the
+// authoring area.
+function after_sign_in_url(array $user): string {
+    if ((string)($user['avatar'] ?? '') === '') {
+        return '/profile/look.php?welcome=1';
+    }
+    require_once __DIR__ . '/lib/SiteManagement.php';
+    require_once __DIR__ . '/lib/SiteResolver.php';
+    $site = SiteManagement::findByUserId((int)$user['id']);
+    return $site !== null ? SiteResolver::publicHomeUrl($site) : '/manage/';
+}
+
 // Current user functions
 function current_user(): ?array {
     require_once __DIR__ . '/lib/UserManagement.php';

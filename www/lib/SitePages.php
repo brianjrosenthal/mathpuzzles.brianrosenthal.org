@@ -49,6 +49,12 @@ final class SitePages {
             header('Location: /login.php?next=' . urlencode((string)($_SERVER['REQUEST_URI'] ?? '/')));
             return;
         }
+        // Whichever way they came in (a remembered sign-in skips the login
+        // form), nobody looks around before they have chosen their picture.
+        if ((string)(current_user()['avatar'] ?? '') === '') {
+            header('Location: /profile/look.php?welcome=1');
+            return;
+        }
         $ctx = UserContext::getLoggedInUserContext();
         $canEdit = ContentAccess::canEdit($ctx, (int)$site['user_id']);
 

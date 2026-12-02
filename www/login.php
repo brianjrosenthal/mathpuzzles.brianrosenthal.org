@@ -22,7 +22,7 @@ $next = validate_relative_next_path($_GET['next'] ?? '');
 
 // If already logged in, honor safe next target if present
 if (current_user()) {
-    header('Location: ' . ($next ?: '/manage/'));
+    header('Location: ' . ($next ?: after_sign_in_url(current_user())));
     exit;
 }
 

@@ -182,13 +182,14 @@ Nothing has to be installed: the script uses only Python's standard library
    define('PUZZLEGEN_DAILY_LIMIT', 30);   // per site, per 24 hours
    ```
 
-3. **Try it**: My Puzzles → *Write me a puzzle*, optionally saying what sort
-   of puzzle you want. The published puzzle should open within a minute or two.
+3. **Try it**: My Puzzles → *Write me a puzzle*: pick a level and a topic (or
+   leave *Surprise me*). The published puzzle should open within a minute or two.
 
-**Cost.** One puzzle is two calls (up to five when it has to be redone), each a few thousand tokens. On the default model that is somewhere
-around 10 to 30 cents a puzzle; `PUZZLEGEN_MODEL = 'claude-sonnet-5-5'` is
+**Cost.** One puzzle is two calls (up to five when it has to be redone), each a few thousand tokens. On the default model a hard puzzle is somewhere
+around 10 to 30 cents and an easy one a few cents (easy and medium ones are
+written with less deliberation); `PUZZLEGEN_MODEL = 'claude-sonnet-5-5'` is
 about half that. Each job's log line records the tokens used, and the
-Console's usage page shows the spend. The daily limit caps a site at 10
+Console's usage page shows the spend. The daily limit caps a site at 30
 requests a day.
 
 **When it fails**, the page says so in a sentence, and the details are in

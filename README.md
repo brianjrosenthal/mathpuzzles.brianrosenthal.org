@@ -47,14 +47,17 @@ No framework and no build step. The app is modelled on kidsthatteach.org
   pictures to pick from.
 - **Editing in place.** The signed-in owner sees a dark bar on their own site
   with New puzzle / Edit / Publish / Delete for the page they are on.
-- **Write me a puzzle.** A button on My Puzzles, with an optional box for
-  what sort of puzzle is wanted ("easy puzzle about percentages"). PHP starts
+- **Write me a puzzle.** A form on My Puzzles: how hard (Easy, Medium or
+  Hard; Medium to start with), about what (a list of topics, or "Surprise
+  me") and an optional wish ("about pizza"). Easy is a standard one-step
+  problem, Medium takes two or more steps, Hard is a real puzzle; the topics
+  and what each level means are in `www/lib/puzzlegen/prompt.md`. PHP starts
   `www/lib/puzzlegen/generate_puzzle.py` in the background, which calls the
-  Claude API once to write a puzzle and again to solve it from scratch and
-  check it. The puzzle is then published on the child's site, with a hint and
-  no solution, and the child lands on its page. Off unless
-  `ANTHROPIC_API_KEY` is set in `config.local.php` (or, on a laptop,
-  `CLAUDE_BIN`, which uses the logged-in `claude` command instead).
+  Claude API once to write the puzzle and again to solve it from scratch and
+  check it. It is then published on the child's site, with a hint and an
+  answer box, and the child lands on its page. Off unless `ANTHROPIC_API_KEY`
+  is set in `config.local.php` (or, on a laptop, `CLAUDE_BIN`, which uses the
+  logged-in `claude` command instead).
 - **Subdomains.** Every site is also `{name}.scarsdalemath.com`, through a
   Cloudflare Worker (`deploy/cloudflare-worker/`). `SITE_SUBDOMAINS` in
   `config.local.php` decides whether the app's links use them.
