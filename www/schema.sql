@@ -89,7 +89,8 @@ CREATE TABLE schema_migrations (
 INSERT IGNORE INTO schema_migrations (filename) VALUES
   ('001_initial_schema.sql'),
   ('002_puzzle_generations.sql'),
-  ('003_answers_trophies_avatars.sql');
+  ('003_answers_trophies_avatars.sql'),
+  ('004_teams.sql');
 
 -- ===== Sites =====
 -- One public puzzle site per user: its branding and About page, the slug that
@@ -198,4 +199,23 @@ CREATE TABLE user_trophies (
   awarded_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
   PRIMARY KEY (user_id, trophy_key),
   CONSTRAINT fk_ut_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+) ENGINE=InnoDB;
+
+-- ===== Teams =====
+-- Teams an admin makes up (Admin -> Teams) and puts people in. A person is in
+-- at most one team. The team leaderboard adds up its members' points
+-- (lib/TeamManagement.php); nothing about points is stored here.
+CREATE TABLE teams (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  name VARCHAR(60) NOT NULL UNIQUE,
+  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+) ENGINE=InnoDB;
+
+CREATE TABLE team_members (
+  user_id INT NOT NULL PRIMARY KEY COMMENT 'One team per person',
+  team_id INT NOT NULL,
+  joined_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  KEY idx_tm_team (team_id),
+  CONSTRAINT fk_tm_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
+  CONSTRAINT fk_tm_team FOREIGN KEY (team_id) REFERENCES teams(id) ON DELETE CASCADE
 ) ENGINE=InnoDB;

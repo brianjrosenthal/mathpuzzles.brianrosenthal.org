@@ -295,7 +295,7 @@ class UserManagement {
 
     // List all users (admin only)
     public static function listUsers(string $search = ''): array {
-        $sql = 'SELECT id, first_name, last_name, email, is_admin, email_verified_at, created_at,
+        $sql = 'SELECT id, first_name, last_name, email, is_admin, email_verified_at, created_at, avatar,
                        (password_hash <> \'\') AS has_password FROM users';
         $params = [];
 

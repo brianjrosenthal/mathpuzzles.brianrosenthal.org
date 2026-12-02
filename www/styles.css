@@ -456,3 +456,7 @@ body.auth {
 /* ===== A link to copy (admin: password reset link) ===== */
 .copy-row { display: flex; gap: 8px; }
 .copy-row input { flex: 1; min-width: 0; font-family: ui-monospace, Menlo, monospace; font-size: 0.85rem; }
+
+/* ===== Admin: teams ===== */
+.inline-form { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin: 0; }
+.inline-form input[type="text"] { flex: 1 1 200px; max-width: 320px; }

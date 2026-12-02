@@ -82,6 +82,7 @@ class ApplicationUI {
                 $adminItems = [
                     ['path' => '/admin/users.php', 'label' => 'Users'],
                     ['path' => '/admin/sites.php', 'label' => 'Sites'],
+                    ['path' => '/admin/teams.php', 'label' => 'Teams'],
                     ['path' => '/admin/settings.php', 'label' => 'Settings'],
                     ['path' => '/admin/migrations.php', 'label' => 'Migrations'],
                     ['path' => '/admin/activity_log.php', 'label' => 'Activity Log'],

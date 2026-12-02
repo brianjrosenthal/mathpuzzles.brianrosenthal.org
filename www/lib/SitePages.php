@@ -12,6 +12,7 @@ require_once __DIR__ . '/PuzzleGenerationManagement.php';
 require_once __DIR__ . '/PuzzleAnswerManagement.php';
 require_once __DIR__ . '/TrophyManagement.php';
 require_once __DIR__ . '/LeaderboardManagement.php';
+require_once __DIR__ . '/TeamManagement.php';
 
 /**
  * Renders the public pages of a child's site from a resolved site
@@ -36,13 +37,14 @@ final class SitePages {
         if ($site === null) {
             if ((string)$resolved['path'] === '') {
                 SiteUI::directoryPage(SiteManagement::listPublicSitesForDirectory());
-            } elseif (trim((string)$resolved['path'], '/') === 'leaderboard') {
-                // The same board as on every site; like the sites, for signed-in people only.
+            } elseif (in_array(trim((string)$resolved['path'], '/'), ['leaderboard', 'leaderboard/teams'], true)) {
+                // The same boards as on every site; like the sites, for signed-in people only.
                 if (!current_user()) {
-                    header('Location: /login.php?next=' . urlencode('/leaderboard/'));
+                    header('Location: /login.php?next=' . urlencode('/' . trim((string)$resolved['path'], '/') . '/'));
                     return;
                 }
-                SiteUI::leaderboardPage(LeaderboardManagement::standings());
+                $teams = trim((string)$resolved['path'], '/') === 'leaderboard/teams';
+                SiteUI::leaderboardPage($teams ? self::teamBoardHtml('') : SiteUI::leaderboardHtml(LeaderboardManagement::standings(), ''), $teams ? 'Team leaderboard' : 'Leaderboard');
             } else {
                 SiteUI::notFoundPage(null, '', 'There is no page here.');
             }
@@ -104,7 +106,12 @@ final class SitePages {
                 return;
             case 'leaderboard':
                 self::open($view, 'Leaderboard', '/leaderboard/', []);
-                echo SiteUI::leaderboardHtml(LeaderboardManagement::standings());
+                echo SiteUI::leaderboardHtml(LeaderboardManagement::standings(), $basePath);
+                self::close($view);
+                return;
+            case 'team_leaderboard':
+                self::open($view, 'Team leaderboard', '/leaderboard/teams/', []);
+                echo self::teamBoardHtml($basePath);
                 self::close($view);
                 return;
             case 'puzzle':
@@ -128,6 +135,11 @@ final class SitePages {
 
     private static function close(array $view): void {
         SiteUI::footerHtml($view['site'], $view['base'], $view['owner'], $view['can_edit'], $view['directory_url']);
+    }
+
+    /** The team board, or a plain note when there are no teams (or no teams tables) yet. */
+    private static function teamBoardHtml(string $basePath): string {
+        return SiteUI::teamLeaderboardHtml(TeamManagement::hasTeams() ? TeamManagement::standings() : [], $basePath);
     }
 
     /** What the "Your answer" box needs for one puzzle, or null when it has no answer to check. */

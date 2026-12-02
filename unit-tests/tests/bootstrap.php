@@ -19,6 +19,7 @@ require_once __DIR__ . '/../../www/lib/TrophyManagement.php';
 require_once __DIR__ . '/../../www/lib/PuzzleAnswerManagement.php';
 require_once __DIR__ . '/../../www/lib/SiteUI.php';
 require_once __DIR__ . '/../../www/lib/LeaderboardManagement.php';
+require_once __DIR__ . '/../../www/lib/TeamManagement.php';
 require_once __DIR__ . '/../../www/lib/PuzzleGenerationManagement.php';
 require_once __DIR__ . '/../../www/lib/MigrationRunner.php';
 
@@ -54,7 +55,7 @@ function test_reset_all(): void {
     $pdo->exec('SET FOREIGN_KEY_CHECKS=0');
     foreach ([
         'activity_log', 'emails_sent',
-        'user_trophies', 'puzzle_answers', 'puzzle_generations', 'puzzles', 'sites',
+        'team_members', 'teams', 'user_trophies', 'puzzle_answers', 'puzzle_generations', 'puzzles', 'sites',
         'users',
     ] as $table) {
         $pdo->exec('TRUNCATE TABLE ' . $table);

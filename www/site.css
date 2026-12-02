@@ -250,3 +250,15 @@ summary::marker { color: var(--accent); }
 .leaderboard .me { background: var(--soft); border-radius: .6rem; }
 .lb-rules { font-size: 1rem; }
 .lb-rules h2 { font-size: 1.4rem; }
+
+/* ===== Leaderboard: Everyone | Teams, and the team board ===== */
+.lb-tabs { display: flex; gap: .5rem; margin: -0.6rem 0 1.4rem; }
+.lb-tabs a { text-decoration: none; font-weight: 700; padding: .3rem 1rem; border: 2px solid var(--line); border-radius: 999px; }
+.lb-tabs a[aria-current="page"] { background: var(--ink); border-color: var(--ink); color: var(--paper); }
+.team-board li { align-items: flex-start; }
+.team-board .lb-who { font-family: 'DM Serif Text', Georgia, serif; font-weight: 400; font-size: 1.5rem; line-height: 1.2; }
+.team-board .lb-who i, .team-board .lb-who small { font-family: 'DM Sans', system-ui, sans-serif; }
+.team-board .lb-who i { font-size: .95rem; }
+.team-members { display: flex; flex-wrap: wrap; gap: .4rem; margin-top: .5rem; font: 400 .9rem 'DM Sans', system-ui, sans-serif; }
+.team-member { display: inline-flex; align-items: center; gap: .3rem; padding: .1rem .6rem .1rem .15rem; border: 1px solid var(--line); border-radius: 999px; background: var(--paper); }
+.team-member.you { border-color: var(--accent); }

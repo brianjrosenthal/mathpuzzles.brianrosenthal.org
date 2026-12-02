@@ -47,6 +47,10 @@ No framework and no build step. The app is modelled on kidsthatteach.org
   puzzle's author each time someone else solves it.
   Worked out from the recorded answers (`lib/LeaderboardManagement.php`);
   nothing is stored.
+- **Teams.** An admin makes teams and puts people in them (Admin → Teams); a
+  person is in one team at a time. The team leaderboard, linked from the
+  leaderboard, ranks teams by their members' points added together
+  (`lib/TeamManagement.php`).
 - **My look.** Everyone picks one of ten pictures (five monsters, five
   unicorns, drawn in `lib/Avatars.php`) and a colour scheme for their site; a
   first sign-in goes there before anything else. The login form shows the

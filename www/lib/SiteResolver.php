@@ -239,6 +239,10 @@ final class SiteResolver {
         return $basePath . '/leaderboard/';
     }
 
+    public static function teamLeaderboardUrl(string $basePath): string {
+        return $basePath . '/leaderboard/teams/';
+    }
+
     public static function feedUrl(string $basePath): string {
         return $basePath . '/rss.xml';
     }
@@ -251,6 +255,7 @@ final class SiteResolver {
      *   'about'           -> ['page' => 'about']
      *   'rss.xml'         -> ['page' => 'feed']
      *   'leaderboard'     -> ['page' => 'leaderboard']  (the same board on every site)
+     *   'leaderboard/teams' -> ['page' => 'team_leaderboard']
      * Null for anything else, so the router can 404.
      *
      * @return ?array{page:string,slug?:string}
@@ -266,6 +271,9 @@ final class SiteResolver {
             case 2:
                 if ($segments[0] === 'puzzles' && Slugger::isValid($segments[1])) {
                     return ['page' => 'puzzle', 'slug' => $segments[1]];
+                }
+                if ($segments[0] === 'leaderboard' && $segments[1] === 'teams') {
+                    return ['page' => 'team_leaderboard'];
                 }
                 return null;
             default:

@@ -11,6 +11,7 @@ require_once __DIR__ . '/PuzzleManagement.php';
 require_once __DIR__ . '/PuzzleAnswerManagement.php';
 require_once __DIR__ . '/TrophyManagement.php';
 require_once __DIR__ . '/LeaderboardManagement.php';
+require_once __DIR__ . '/TeamManagement.php';
 require_once __DIR__ . '/UserManagement.php';
 require_once __DIR__ . '/Avatars.php';
 
@@ -382,21 +383,46 @@ final class SiteUI {
     }
 
     public static function countLabel(int $n, string $noun): string {
-        $plural = substr($noun, -1) === 'y' ? substr($noun, 0, -1) . 'ies' : $noun . 's';
+        $plural = $noun === 'person' ? 'people' : (substr($noun, -1) === 'y' ? substr($noun, 0, -1) . 'ies' : $noun . 's');
         return $n . ' ' . ($n === 1 ? $noun : $plural);
     }
 
     /**
+     * "Everyone | Teams": the two boards, with the one being shown marked.
+     * Shown only once there is a team to have a board for.
+     */
+    private static function leaderboardTabsHtml(string $basePath, bool $onTeams): string {
+        if (!TeamManagement::hasTeams()) {
+            return '';
+        }
+        return '<nav class="lb-tabs" aria-label="Leaderboards">'
+             . '<a href="' . self::h(SiteResolver::leaderboardUrl($basePath)) . '"' . ($onTeams ? '' : ' aria-current="page"') . '>Everyone</a>'
+             . '<a href="' . self::h(SiteResolver::teamLeaderboardUrl($basePath)) . '"' . ($onTeams ? ' aria-current="page"' : '') . '>Teams</a>'
+             . '</nav>';
+    }
+
+    /** How points are won, printed under both boards. */
+    private static function pointsRulesHtml(): string {
+        $worth = LeaderboardManagement::SOLVE_POINTS;
+        return '<section class="lb-rules"><h2>How to get points</h2><ul>'
+             . '<li>Solve a puzzle, on your own site or anyone else\'s: <b>' . $worth[1] . '</b> for an easy one, <b>' . $worth[2] . '</b> for a medium one, <b>' . $worth[3] . '</b> for a hard one.</li>'
+             . '<li>Every time someone else solves one of <em>your</em> puzzles: <b>' . LeaderboardManagement::AUTHOR_POINTS . '</b> for you.</li>'
+             . '</ul><p class="small">Each puzzle counts once. This is one board for all the sites.</p></section>';
+    }
+
+    /**
      * The leaderboard table and how points are won. The same on every site;
-     * the row of whoever is looking is marked.
+     * the row of whoever is looking is marked. $basePath is the site it is
+     * being shown inside ('' on the main site), for the link to the team board.
      * @param array $standings rows from LeaderboardManagement::standings()
      */
-    public static function leaderboardHtml(array $standings): string {
+    public static function leaderboardHtml(array $standings, string $basePath = ''): string {
         $me = (int)(current_user()['id'] ?? 0);
-        $html = '<h1>Leaderboard</h1>';
+        $html = '<h1>Leaderboard</h1>' . self::leaderboardTabsHtml($basePath, false);
         if ($standings === []) {
             return $html . '<p class="empty">Nobody is on the board yet.</p>';
         }
+        $teamNames = TeamManagement::teamNamesByUser();
         $html .= '<ol class="leaderboard">';
         foreach ($standings as $row) {
             $mine = $row['user_id'] === $me;
@@ -406,26 +432,56 @@ final class SiteUI {
                    . Avatars::svg($row['avatar'], 48, $row['first_name'])
                    . '<span class="lb-who"><a href="' . self::h($home) . '">' . self::h($row['first_name']) . '</a>' . ($mine ? ' <i>(you)</i>' : '')
                    . '<small>' . self::countLabel($row['solved'], 'puzzle') . ' solved'
-                   . ($row['trophies'] > 0 ? ' · ' . self::countLabel($row['trophies'], 'trophy') : '') . '</small></span>'
+                   . ($row['trophies'] > 0 ? ' · ' . self::countLabel($row['trophies'], 'trophy') : '')
+                   . (isset($teamNames[$row['user_id']]) ? ' · ' . self::h($teamNames[$row['user_id']]) : '') . '</small></span>'
                    . '<span class="lb-points"><b>' . $row['points'] . '</b> ' . ($row['points'] === 1 ? 'point' : 'points') . '</span>'
                    . '</li>';
         }
-        $html .= '</ol>';
-        $worth = LeaderboardManagement::SOLVE_POINTS;
-        $html .= '<section class="lb-rules"><h2>How to get points</h2><ul>'
-               . '<li>Solve a puzzle, on your own site or anyone else\'s: <b>' . $worth[1] . '</b> for an easy one, <b>' . $worth[2] . '</b> for a medium one, <b>' . $worth[3] . '</b> for a hard one.</li>'
-               . '<li>Every time someone else solves one of <em>your</em> puzzles: <b>' . LeaderboardManagement::AUTHOR_POINTS . '</b> for you.</li>'
-               . '</ul><p class="small">Each puzzle counts once. This is one board for all the sites.</p></section>';
-        return $html;
+        return $html . '</ol>' . self::pointsRulesHtml();
     }
 
-    /** The leaderboard on the main site, outside any child's site. */
-    public static function leaderboardPage(array $standings): void {
+    /**
+     * The team leaderboard: each team's points are the sum of its members',
+     * who are listed under it with what each brings. The team of whoever is
+     * looking is marked.
+     * @param array $standings rows from TeamManagement::standings()
+     */
+    public static function teamLeaderboardHtml(array $standings, string $basePath = ''): string {
+        $me = (int)(current_user()['id'] ?? 0);
+        $html = '<h1>Team leaderboard</h1>' . self::leaderboardTabsHtml($basePath, true);
+        if ($standings === []) {
+            return $html . '<p class="empty">There are no teams yet.</p>'
+                 . '<p><a href="' . self::h(SiteResolver::leaderboardUrl($basePath)) . '">Back to the leaderboard</a></p>';
+        }
+        $html .= '<ol class="leaderboard team-board">';
+        foreach ($standings as $team) {
+            $mine = in_array($me, array_column($team['members'], 'user_id'), true);
+            $html .= '<li class="' . ($team['rank'] <= 3 && $team['points'] > 0 ? 'top top-' . $team['rank'] : '') . ($mine ? ' me' : '') . '">'
+                   . '<span class="lb-rank">' . $team['rank'] . '</span>'
+                   . '<span class="lb-who">' . self::h($team['name']) . ($mine ? ' <i>(your team)</i>' : '')
+                   . '<small>' . self::countLabel(count($team['members']), 'person') . ' · ' . self::countLabel($team['solved'], 'puzzle') . ' solved</small>';
+            if ($team['members'] !== []) {
+                $html .= '<span class="team-members">';
+                foreach ($team['members'] as $m) {
+                    $html .= '<span class="team-member' . ($m['user_id'] === $me ? ' you' : '') . '">' . Avatars::svg($m['avatar'], 26, $m['first_name'])
+                           . self::h($m['first_name']) . ' <b>' . $m['points'] . '</b></span>';
+                }
+                $html .= '</span>';
+            }
+            $html .= '</span>'
+                   . '<span class="lb-points"><b>' . $team['points'] . '</b> ' . ($team['points'] === 1 ? 'point' : 'points') . '</span>'
+                   . '</li>';
+        }
+        return $html . '</ol><p class="small">A team\'s points are its members\' points added together.</p>' . self::pointsRulesHtml();
+    }
+
+    /** A leaderboard on the main site, outside any child's site. $boardHtml is one of the two boards above. */
+    public static function leaderboardPage(string $boardHtml, string $title = 'Leaderboard'): void {
         $appTitle = Settings::siteTitle();
-        echo self::headHtml('Leaderboard · ' . $appTitle);
+        echo self::headHtml($title . ' · ' . $appTitle);
         echo '<header class="site-header"><a class="brand" href="/"><b aria-hidden="true">✦</b> ' . self::h($appTitle) . '</a>'
            . '<nav class="site-nav"><a href="/">All the sites</a></nav></header>';
-        echo '<main class="site-main">' . self::leaderboardHtml($standings) . '</main>';
+        echo '<main class="site-main">' . $boardHtml . '</main>';
         echo '<footer class="site-footer"><span>' . self::h($appTitle) . '</span><span class="site-footer-links"><a href="/logout.php">Log out</a></span></footer>';
         echo ApplicationUI::jsScript('/main.js') . '</body></html>';
     }
