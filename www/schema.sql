@@ -148,9 +148,9 @@ VALUES ('Brian', 'Rosenthal', 'brian.rosenthal@gmail.com', '$2y$12$udBfKKOhnYSVs
 
 -- ===== Puzzle generations =====
 -- One row per press of "Write me a puzzle": a background job that asks Claude
--- for a draft (lib/puzzlegen/generate_puzzle.py) and saves it as a draft
--- puzzle on user_id's site. status: running -> importing -> done | failed.
--- message is shown to the child: why it failed, or a note about the draft.
+-- for a puzzle (lib/puzzlegen/generate_puzzle.py) and publishes it on
+-- user_id's site. status: running -> importing -> done | failed.
+-- message is shown to the child when the job failed: why.
 CREATE TABLE puzzle_generations (
   id INT AUTO_INCREMENT PRIMARY KEY,
   user_id INT NOT NULL COMMENT 'Whose site the puzzle is for',

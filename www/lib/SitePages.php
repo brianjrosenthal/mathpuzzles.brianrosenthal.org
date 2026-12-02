@@ -8,6 +8,7 @@ require_once __DIR__ . '/ContentAccess.php';
 require_once __DIR__ . '/SiteResolver.php';
 require_once __DIR__ . '/SiteUI.php';
 require_once __DIR__ . '/PuzzleManagement.php';
+require_once __DIR__ . '/PuzzleGenerationManagement.php';
 
 /**
  * Renders the public pages of a child's site from a resolved site
@@ -109,10 +110,12 @@ final class SitePages {
     private static function home(array $view): void {
         $site = $view['site'];
         $here = SiteResolver::homeUrl($view['base']);
-        $actions = $view['can_edit'] ? [
-            self::newPuzzleAction($view, $here),
+        $actions = $view['can_edit'] ? array_merge([self::newPuzzleAction($view, $here)],
+            PuzzleGenerationManagement::isEnabled()
+                ? [['label' => '✦ Write me a puzzle', 'url' => '/manage/?user_id=' . (int)$site['user_id'] . '#write-me-a-puzzle']]
+                : [], [
             ['label' => 'Site settings', 'url' => '/manage/site_settings.php?site_id=' . (int)$site['id'] . '&next=' . urlencode($here)],
-        ] : [];
+        ]) : [];
         self::open($view, '', '/', $actions);
 
         $all = PuzzleManagement::listForUser((int)$site['user_id'], $view['can_edit']);

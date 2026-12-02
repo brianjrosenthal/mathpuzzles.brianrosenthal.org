@@ -23,7 +23,7 @@ final class PuzzleGenerationManagementTest extends TestCase
         $this->eve = test_seed_user('eve@example.com', 'Eve');
         test_seed_site_with_puzzle($this->eve, 'eve');
         $this->dir = sys_get_temp_dir() . '/puzzlegen-test-' . bin2hex(random_bytes(4));
-        $this->result = ['ok' => true, 'checked' => true, 'check_notes' => '', 'puzzle' => $this->puzzle()];
+        $this->result = ['ok' => true, 'checked' => true, 'puzzle' => $this->puzzle()];
         PuzzleGenerationManagement::setLauncherForTesting(function (array $job): void {
             $this->launched[] = $job;
             if ($this->result !== null) {
@@ -53,7 +53,7 @@ final class PuzzleGenerationManagementTest extends TestCase
         ];
     }
 
-    public function testAFinishedJobBecomesADraftPuzzle(): void
+    public function testAFinishedJobIsPublishedWithoutASolution(): void
     {
         $id = PuzzleGenerationManagement::start($this->eve, $this->eve->id, '  magic   squares ');
         $job = PuzzleGenerationManagement::findById($id);
@@ -66,12 +66,16 @@ final class PuzzleGenerationManagementTest extends TestCase
         $puzzle = PuzzleManagement::findById((int)$job['puzzle_id']);
         $this->assertSame('The Three Coin Jars', $puzzle['title']);
         $this->assertSame($this->eve->id, (int)$puzzle['user_id']);
-        $this->assertSame(0, (int)$puzzle['is_published'], 'a generated puzzle is never published for the child');
+        $this->assertSame(1, (int)$puzzle['is_published'], 'a written puzzle goes straight onto the site');
+        $this->assertNotNull($puzzle['published_at']);
+        $this->assertSame('', $puzzle['solution_markdown'], 'no solution is kept, even if the script sent one');
+        $this->assertSame('Start with the jar labelled mixed.', $puzzle['hint_markdown']);
         $this->assertSame('logic', $puzzle['topics']);
         $this->assertSame(2, (int)$puzzle['difficulty']);
 
         $state = PuzzleGenerationManagement::statusFor($job);
-        $this->assertStringStartsWith('/manage/puzzle_edit.php?id=' . $puzzle['id'], (string)$state['redirect']);
+        $this->assertSame('/eve/puzzles/the-three-coin-jars/', $state['redirect'], 'the waiting page moves on to the published puzzle');
+        $this->assertSame('The Three Coin Jars', PuzzleManagement::listForUser($this->eve->id, false)[0]['title'], 'newest on the public site');
 
         $files = PuzzleGenerationManagement::jobFiles($id);
         $this->assertFileDoesNotExist($files['brief']);
@@ -81,6 +85,10 @@ final class PuzzleGenerationManagementTest extends TestCase
         $again = PuzzleGenerationManagement::refresh($this->eve, $id);
         $this->assertSame($job['puzzle_id'], $again['puzzle_id']);
         $this->assertCount(2, PuzzleManagement::listForUser($this->eve->id, true));
+
+        // Once the puzzle has been deleted there is no page to go to.
+        PuzzleManagement::delete($this->eve, (int)$puzzle['id']);
+        $this->assertSame('/manage/?user_id=' . $this->eve->id, PuzzleGenerationManagement::statusFor(PuzzleGenerationManagement::findById($id))['redirect']);
     }
 
     public function testTheBriefingDescribesTheSiteAndItsEarlierPuzzles(): void
@@ -181,7 +189,7 @@ final class PuzzleGenerationManagementTest extends TestCase
         }
         $job = PuzzleGenerationManagement::refresh($this->admin, $id);
         $this->assertSame('done', $job['status']);
-        $this->assertSame($this->eve->id, (int)PuzzleManagement::findById((int)$job['puzzle_id'])['user_id'], 'the draft lands on the child\'s site');
+        $this->assertSame($this->eve->id, (int)PuzzleManagement::findById((int)$job['puzzle_id'])['user_id'], 'the puzzle lands on the child\'s site');
     }
 
     public function testRejectsAnOverlongSubjectAndAUserWithoutASite(): void

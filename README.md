@@ -25,11 +25,13 @@ No framework and no build step. The app is modelled on kidsthatteach.org
   only to its author and admins) until it is published.
 - **Editing in place.** The signed-in owner sees a dark bar on their own site
   with New puzzle / Edit / Publish / Delete for the page they are on.
-- **Write me a puzzle.** A button on My Puzzles asks Claude for a draft: PHP
-  starts `www/lib/puzzlegen/generate_puzzle.py` in the background, which calls
-  the Claude API once to write a puzzle and again to check its answer, and the
-  result is saved as a draft for the child to solve, edit and publish. Off
-  unless `ANTHROPIC_API_KEY` is set in `config.local.php` (or, on a laptop,
+- **Write me a puzzle.** A button on My Puzzles, with an optional box for
+  what sort of puzzle is wanted ("easy puzzle about percentages"). PHP starts
+  `www/lib/puzzlegen/generate_puzzle.py` in the background, which calls the
+  Claude API once to write a puzzle and again to solve it from scratch and
+  check it. The puzzle is then published on the child's site, with a hint and
+  no solution, and the child lands on its page. Off unless
+  `ANTHROPIC_API_KEY` is set in `config.local.php` (or, on a laptop,
   `CLAUDE_BIN`, which uses the logged-in `claude` command instead).
 - **Subdomains.** Every site is also `{name}.scarsdalemath.com`, through a
   Cloudflare Worker (`deploy/cloudflare-worker/`). `SITE_SUBDOMAINS` in

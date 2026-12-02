@@ -164,21 +164,21 @@ final class ManageUI {
     }
 
     /**
-     * The "Write me a puzzle" card: asks Claude for a draft (see
-     * PuzzleGenerationManagement). '' when the server is not set up for it.
+     * The "Write me a puzzle" card: asks Claude for a puzzle and publishes it
+     * (see PuzzleGenerationManagement). '' when the server is not set up for it.
      */
     public static function generateFormHtml(int $userId): string {
         if (!PuzzleGenerationManagement::isEnabled()) {
             return '';
         }
-        return '<div class="card generate-card"><h3>Stuck for an idea?</h3>'
-             . '<p class="small">Get a draft puzzle written for you. It is saved as a draft: solve it yourself, change anything you like, and publish it when you are happy with it.</p>'
+        return '<div class="card generate-card" id="write-me-a-puzzle"><h3>Write me a puzzle</h3>'
+             . '<p class="small">A new puzzle is written, checked and published on your site, with a hint and no solution. You can edit it or take it down afterwards.</p>'
              . '<form method="post" action="/manage/puzzle_generate_eval.php" class="generate-form">'
              . '<input type="hidden" name="csrf" value="' . h(csrf_token()) . '">'
              . '<input type="hidden" name="user_id" value="' . $userId . '">'
-             . '<label>What should it be about? <span class="hint">optional</span>'
-             . '<input type="text" name="focus" maxlength="' . PuzzleGenerationManagement::MAX_FOCUS_CHARS . '" placeholder="e.g. fractions, magic squares, a puzzle about pizza"></label>'
-             . '<button type="submit" class="button">&#10022; Write me a puzzle</button>'
+             . '<label>What sort of puzzle do you want? <span class="hint">optional: leave it blank for a surprise</span>'
+             . '<input type="text" name="focus" maxlength="' . PuzzleGenerationManagement::MAX_FOCUS_CHARS . '" placeholder="e.g. easy puzzle about percentages"></label>'
+             . '<button type="submit" class="button primary">&#10022; Write me a puzzle</button>'
              . '</form></div>';
     }
 

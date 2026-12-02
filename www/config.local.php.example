@@ -52,7 +52,8 @@ define('REMEMBER_TOKEN_KEY', '');
 
 // ---- "Write me a puzzle" (lib/PuzzleGenerationManagement.php) ----
 // The button runs lib/puzzlegen/generate_puzzle.py in the background, which
-// asks Claude for a draft puzzle, has it checked, and saves it as a draft.
+// asks Claude for a puzzle, has it checked, and publishes it on the child's
+// site (with a hint and no solution).
 //
 // An API key from console.anthropic.com (API keys -> Create key). The script
 // calls the Claude API with it; usage is billed to that account, a few cents

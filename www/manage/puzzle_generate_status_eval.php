@@ -1,7 +1,7 @@
 <?php
 // AJAX (POST): polled by manage/puzzle_generate.php while a puzzle is being
-// written. Brings the job up to date (which saves the finished puzzle as a
-// draft) and returns JSON: {status, message, redirect}.
+// written. Brings the job up to date (which publishes the finished puzzle)
+// and returns JSON: {status, message, redirect}.
 require_once __DIR__ . '/../config.php';
 require_once __DIR__ . '/../lib/Application.php';
 require_once __DIR__ . '/../lib/PuzzleGenerationManagement.php';

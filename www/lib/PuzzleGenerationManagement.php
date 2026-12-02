@@ -8,10 +8,12 @@ require_once __DIR__ . '/ContentAccess.php';
 require_once __DIR__ . '/UserManagement.php';
 require_once __DIR__ . '/SiteManagement.php';
 require_once __DIR__ . '/PuzzleManagement.php';
+require_once __DIR__ . '/SiteResolver.php';
 
 /**
- * The "Write me a puzzle" button: asks Claude for a draft puzzle and saves it
- * as a draft on the child's site. All SQL for puzzle_generations lives here.
+ * The "Write me a puzzle" button: asks Claude for a puzzle and publishes it on
+ * the child's site. The puzzle has a hint but no solution: readers work the
+ * answer out. All SQL for puzzle_generations lives here.
  *
  * Writing a puzzle takes a minute or two, longer than a web request should
  * last, so it runs as a background job:
@@ -19,8 +21,8 @@ require_once __DIR__ . '/PuzzleManagement.php';
  *   start()    records the job, writes a briefing file and launches
  *              lib/puzzlegen/generate_puzzle.py, which calls Claude;
  *   refresh()  is polled by the waiting page; once the script has written its
- *              result file the puzzle is imported as a draft (or the job is
- *              marked failed) and the files are removed.
+ *              result file the puzzle is published on the site (or the job
+ *              is marked failed) and the files are removed.
  *
  * The Python script never touches the database. Job files live in
  * PUZZLEGEN_WORK_DIR (default logs/puzzlegen/, which the web server refuses to
@@ -165,7 +167,7 @@ final class PuzzleGenerationManagement {
 
     /**
      * A job as the waiting page needs it: its status, the message to show,
-     * and where to go next once the draft exists (the editor).
+     * and where to go next once the puzzle exists (its page on the site).
      * @return array{status:string,message:string,redirect:?string}
      */
     public static function statusFor(array $job): array {
@@ -173,12 +175,12 @@ final class PuzzleGenerationManagement {
         $redirect = null;
         $message = (string)($job['message'] ?? '');
         if ($status === self::STATUS_DONE) {
-            if (!empty($job['puzzle_id'])) {
-                $note = 'Here is a draft. Solve it yourself, change anything you like, then publish it.'
-                      . ($message !== '' ? ' ' . $message : '');
-                $redirect = '/manage/puzzle_edit.php?id=' . (int)$job['puzzle_id'] . '&msg=' . urlencode($note);
+            $puzzle = !empty($job['puzzle_id']) ? PuzzleManagement::findById((int)$job['puzzle_id']) : null;
+            $site = SiteManagement::findByUserId((int)$job['user_id']);
+            if ($puzzle !== null && $site !== null) {
+                $redirect = SiteResolver::puzzleUrl(SiteResolver::basePathFor($site), (string)$puzzle['slug']);
             } else {
-                // The draft was made and has since been deleted.
+                // The puzzle was made and has since been deleted.
                 $redirect = '/manage/?user_id=' . (int)$job['user_id'];
             }
         } elseif ($status === self::STATUS_FAILED && $message === '') {
@@ -190,8 +192,8 @@ final class PuzzleGenerationManagement {
     // ---- writes ---------------------------------------------------------------
 
     /**
-     * Start writing a puzzle for $userId's site. $focus is what it should be
-     * about ('' = the writer chooses). Returns the job id to poll with
+     * Start writing a puzzle for $userId's site. $focus says what sort of
+     * puzzle is wanted ('' = the writer chooses). Returns the job id to poll with
      * refresh(). Throws InvalidArgumentException with a message fit for the
      * page when the request cannot be accepted.
      */
@@ -205,7 +207,7 @@ final class PuzzleGenerationManagement {
         }
         $focus = trim(preg_replace('/\s+/u', ' ', $focus) ?? '');
         if (mb_strlen($focus) > self::MAX_FOCUS_CHARS) {
-            throw new InvalidArgumentException('Say what the puzzle should be about in ' . self::MAX_FOCUS_CHARS . ' characters or fewer.');
+            throw new InvalidArgumentException('Say what sort of puzzle you want in ' . self::MAX_FOCUS_CHARS . ' characters or fewer.');
         }
 
         // Settle anything left over (a finished or abandoned job) before counting.
@@ -249,7 +251,7 @@ final class PuzzleGenerationManagement {
 
     /**
      * Bring a job up to date and return its row (see findById()). When the
-     * script has finished, this imports the puzzle as a draft on the site;
+     * script has finished, this publishes the puzzle on the site;
      * a job with no result after STALE_AFTER_SECONDS is marked failed. Safe to
      * call repeatedly and from two requests at once.
      */
@@ -295,11 +297,12 @@ final class PuzzleGenerationManagement {
                     'difficulty' => (int)($p['difficulty'] ?? PuzzleManagement::MIN_DIFFICULTY),
                     'question_markdown' => (string)($p['question_markdown'] ?? ''),
                     'hint_markdown' => (string)($p['hint_markdown'] ?? ''),
-                    'solution_markdown' => (string)($p['solution_markdown'] ?? ''),
+                    // Written puzzles carry no solution: readers work the answer out.
+                    'solution_markdown' => '',
                     'further_markdown' => (string)($p['further_markdown'] ?? ''),
-                    'is_published' => false,
+                    'is_published' => true,
                 ]);
-                self::finish($ctx, $id, self::STATUS_DONE, $puzzleId, (string)($result['check_notes'] ?? ''), !empty($result['checked']) ? 'checked' : 'not checked');
+                self::finish($ctx, $id, self::STATUS_DONE, $puzzleId, '', !empty($result['checked']) ? 'checked' : 'not checked');
             }
         } catch (\Throwable $e) {
             self::finish($ctx, $id, self::STATUS_FAILED, null, 'The puzzle came out in a shape that could not be saved. Please try again.', $e->getMessage());
@@ -309,7 +312,7 @@ final class PuzzleGenerationManagement {
 
     /**
      * Close a job. $message is shown to the child (the reason for a failure,
-     * or a note about a finished draft); $detail only goes to the activity log.
+     * empty otherwise); $detail only goes to the activity log.
      */
     private static function finish(?UserContext $ctx, int $id, string $status, ?int $puzzleId, string $message, string $detail): void {
         $st = self::pdo()->prepare(

@@ -147,10 +147,15 @@ sees the owner bar on their own subdomain.
 ## 6. The puzzle writer ("Write me a puzzle")
 
 The button starts `lib/puzzlegen/generate_puzzle.py` in the background. It
-calls the Claude API to draft a puzzle, calls it again to solve the puzzle
-from scratch and check the answer, and the result is saved as a **draft** on
-the child's site. Nothing is published without the child pressing Publish.
-Claude is given no tools, so it can only return text.
+calls the Claude API to write a puzzle, then calls it again to solve the
+puzzle from scratch and check the answer. The puzzle is then **published** on
+the child's site, with a hint and no solution, and the child is taken to its
+page. They can edit it or unpublish it afterwards like any other puzzle.
+
+Because nobody reads the puzzle before it is live, a puzzle that fails the
+check is rewritten and checked again, and if it fails a second time nothing
+is published and the child is asked to try again. Claude is given no tools,
+so it can only return text.
 
 Nothing has to be installed: the script uses only Python's standard library
 (`python3 --version` on the server must be 3.8 or newer).
@@ -168,11 +173,10 @@ Nothing has to be installed: the script uses only Python's standard library
    define('PUZZLEGEN_DAILY_LIMIT', 10);   // per site, per 24 hours
    ```
 
-3. **Try it**: My Puzzles → *Write me a puzzle*. A draft should open in the
-   editor within a minute or two.
+3. **Try it**: My Puzzles → *Write me a puzzle*, optionally saying what sort
+   of puzzle you want. The published puzzle should open within a minute or two.
 
-**Cost.** One puzzle is two calls (three or four when a draft has to be
-redone), each a few thousand tokens. On the default model that is somewhere
+**Cost.** One puzzle is two calls (up to five when it has to be redone), each a few thousand tokens. On the default model that is somewhere
 around 10 to 30 cents a puzzle; `PUZZLEGEN_MODEL = 'claude-sonnet-5-5'` is
 about half that. Each job's log line records the tokens used, and the
 Console's usage page shows the spend. The daily limit caps a site at 10
@@ -236,7 +240,7 @@ a release goes wrong, the previous web root is in `~/scarsdalemath.com.old/`.
 - Sign in on the main site, open Eve's subdomain: the dark owner bar appears
   with *+ New puzzle*.
 - Save a draft: it is a 404 for a signed-out visitor until published.
-- *Write me a puzzle* produces a draft.
+- *Write me a puzzle* publishes a puzzle with a hint and no solution.
 
 ## A self-managed server instead
 

@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""Draft one math puzzle with Claude.
+"""Write one math puzzle with Claude.
 
 Started in the background by PuzzleGenerationManagement (the "Write me a
 puzzle" button). It never touches the database: it reads a briefing file
-written by PHP and writes a result file that PHP imports as a draft puzzle.
+written by PHP and writes a result file that PHP publishes on the child's site.
 
     python3 generate_puzzle.py --brief job.brief.json --out job.result.json \
         [--model NAME] [--claude /path/to/claude] [--timeout SECONDS]
@@ -18,21 +18,27 @@ Claude is reached in one of two ways:
     --claude names the command. Handy on a laptop that is already logged in.
 
 Briefing (JSON):
-    site_title, author   whose site the draft is for
-    focus                what the puzzle should be about ('' = writer's choice)
+    site_title, author   whose site the puzzle is for
+    focus                what sort of puzzle is wanted ('' = writer's choice)
     earlier              [{title, topics, difficulty, teaser}], newest first
     recent               the newest few puzzles in full, as Markdown
 
 Result (JSON), always written, even on failure:
     {"ok": true,  "puzzle": {title, teaser, topics, difficulty, question_markdown,
                              hint_markdown, solution_markdown, further_markdown},
-                  "checked": bool, "check_notes": str}
+                  "checked": bool}
+                  solution_markdown is always '': see below.
     {"ok": false, "error": "a sentence fit to show the child"}
 
 Steps: write a draft, check its shape (retrying once with the problems
 listed), then have a second, independent call solve the puzzle from scratch
-and compare; if that finds a mistake the draft is revised once. Claude is
-given no tools either way, so nothing here can read or change files.
+and compare with the draft's solution; if that finds a mistake the draft is
+revised once and checked again, and a revision that still fails ends the job:
+the puzzle is published without anyone reading it first, so a doubtful one
+is not handed over. The solution exists only for that check. It is dropped
+from the result: the site shows the puzzle and its hint, and readers work the
+answer out. Claude is given no tools either way, so nothing here can read or
+change files.
 
 Standard library only; runs on Python 3.8+. Anything printed goes to the
 job's log file. The API key is never printed.
@@ -322,9 +328,9 @@ def writing_prompt(brief):
     focus = " ".join(str(brief.get("focus", "")).split())
     if focus:
         # json.dumps keeps whatever the child typed inside one quoted string.
-        text += "Subject asked for (the child's words): %s\n" % json.dumps(focus, ensure_ascii=False)
+        text += "Puzzle asked for (the child's words): %s\n" % json.dumps(focus, ensure_ascii=False)
     else:
-        text += "No subject was asked for: choose one yourself.\n"
+        text += "Nothing in particular was asked for: choose the kind of puzzle yourself.\n"
     earlier = brief.get("earlier") or []
     if earlier:
         text += "\nEarlier puzzles on this site, newest first, as [title, topics, difficulty, teaser]:\n"
@@ -334,7 +340,7 @@ def writing_prompt(brief):
         text += "\nThis is the first puzzle on the site.\n"
     for md in brief.get("recent") or []:
         text += "\nA recent puzzle from this site, in full:\n\n" + md.rstrip() + "\n"
-    text += "\nNow write the new draft."
+    text += "\nNow write the new puzzle."
     return text
 
 
@@ -349,7 +355,8 @@ def revision_prompt(base_prompt, draft_text, issues, reviewer=False):
 
 def checking_prompt(puzzle):
     return (
-        "A child is about to publish this math puzzle for nine- to eleven-year-olds. Check it before it goes out.\n\n"
+        "This math puzzle for nine- to eleven-year-olds is about to be published, without its solution: "
+        "readers will see only the puzzle and the hint. Check it before it goes out.\n\n"
         "First solve the puzzle yourself from its text alone, carefully, as if you had not seen the solution; "
         "list cases where that is the sure way. Then compare with the solution given.\n\n"
         "Report a problem only if you are confident of one of these: the stated answer is wrong; there is more "
@@ -403,22 +410,27 @@ def generate(brief, ask):
     puzzle, raw = draft(base)
     log("draft: " + puzzle["title"])
 
-    try:
-        ok, found = read_verdict(ask(checking_prompt(puzzle)))
-    except GenerationError:
-        ok, found = None, []
-    if ok is None:
-        log("check: no verdict")
-        return puzzle, False, ""
-    if ok:
-        log("check: ok")
-        return puzzle, True, ""
+    def check(candidate):
+        """(ok, problems) from an independent solve; ok is None when no verdict came back."""
+        try:
+            return read_verdict(ask(checking_prompt(candidate)))
+        except GenerationError:
+            return None, []
 
-    log("check found: " + "; ".join(found))
-    puzzle, _ = draft(revision_prompt(base, raw, found, reviewer=True))
-    log("revised: " + puzzle["title"])
-    # The revision has not been solved a second time: say so to the child.
-    return puzzle, False, "A first version had a mistake and was rewritten. Solve this one yourself to make sure it works."
+    ok, found = check(puzzle)
+    if ok is False:
+        log("check found: " + "; ".join(found))
+        puzzle, _ = draft(revision_prompt(base, raw, found, reviewer=True))
+        log("revised: " + puzzle["title"])
+        ok, found = check(puzzle)
+        if ok is False:
+            log("check of the revision found: " + "; ".join(found))
+            raise GenerationError("The puzzle writer could not make a puzzle it was sure of this time. Please try again.")
+    log("check: " + ("ok" if ok else "no verdict"))
+
+    # The solution was only there to be checked against.
+    puzzle["solution_markdown"] = ""
+    return puzzle, bool(ok)
 
 
 def write_result(path, result):
@@ -430,7 +442,7 @@ def write_result(path, result):
 
 
 def main():
-    ap = argparse.ArgumentParser(description="Draft one math puzzle with Claude.")
+    ap = argparse.ArgumentParser(description="Write one math puzzle with Claude.")
     ap.add_argument("--brief", required=True)
     ap.add_argument("--out", required=True)
     ap.add_argument("--claude", default="", help="the claude command, used when ANTHROPIC_API_KEY is not set")
@@ -449,8 +461,8 @@ def main():
     try:
         with open(args.brief, encoding="utf-8") as f:
             brief = json.load(f)
-        puzzle, checked, notes = generate(brief, ask)
-        result = {"ok": True, "puzzle": puzzle, "checked": checked, "check_notes": notes}
+        puzzle, checked = generate(brief, ask)
+        result = {"ok": True, "puzzle": puzzle, "checked": checked}
     except GenerationError as e:
         log("failed: %s" % e)
         result = {"ok": False, "error": str(e)}

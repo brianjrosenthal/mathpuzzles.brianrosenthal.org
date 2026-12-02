@@ -45,7 +45,7 @@
 
   // ---- Waiting for a generated puzzle -----------------------------------
   // #generate-wait polls puzzle_generate_status_eval.php every few seconds;
-  // when the draft is saved the reply carries the editor's URL.
+  // when the puzzle is published the reply carries its URL on the site.
   function setupGenerateWait() {
     var box = document.getElementById('generate-wait');
     if (!box || box.getAttribute('data-done') === '1') return;
