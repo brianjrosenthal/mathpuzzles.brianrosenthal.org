@@ -40,7 +40,7 @@ final class SitePages {
         }
 
         // A child's site is only for people with an account: everyone else is
-        // sent to sign in and comes back to the page they asked for. (The
+        // sent to sign in (and then lands on their own site: login_eval.php). (The
         // directory on the main host stays open.) current_user() may sign the
         // visitor in from the remember cookie.
         if (!current_user()) {

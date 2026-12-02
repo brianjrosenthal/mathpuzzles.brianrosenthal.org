@@ -117,7 +117,8 @@ does not apply database migrations; it lists the pending ones at the end.
 
 `https://scarsdalemath.com/` now lists the sites and
 `https://scarsdalemath.com/eve/` is Eve's. A child's site asks visitors to
-sign in first (pick a name, type the password); only the list of sites is
+sign in first (pick a name, type the password), and signing in always lands
+on your own site; only the list of sites is
 open to everyone.
 
 ## 4. Cloudflare: the subdomain Worker

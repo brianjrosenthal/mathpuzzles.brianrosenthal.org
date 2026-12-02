@@ -3,6 +3,7 @@
 // (see docs/php-guidelines.md: one purpose per file). A child's site can only
 // be seen signed in (SitePages), so visitors to it land here; the card is then
 // branded with that site's title and its owner's name is already picked.
+// After signing in everyone lands on their own site (login_eval.php).
 require_once __DIR__ . '/config.php';
 require_once __DIR__ . '/lib/Application.php';
 require_once __DIR__ . '/lib/ApplicationUI.php';

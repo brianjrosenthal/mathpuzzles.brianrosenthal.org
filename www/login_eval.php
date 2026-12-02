@@ -1,9 +1,11 @@
 <?php
-// Evaluates the login form (POST from login.php). Redirects on success or back
-// to login.php with a one-shot flash error on failure.
+// Evaluates the login form (POST from login.php). On success goes to the
+// person's own site; on failure back to login.php with a one-shot flash error.
 require_once __DIR__ . '/config.php';
 require_once __DIR__ . '/lib/Application.php';
 require_once __DIR__ . '/lib/UserManagement.php';
+require_once __DIR__ . '/lib/SiteManagement.php';
+require_once __DIR__ . '/lib/SiteResolver.php';
 require_once __DIR__ . '/lib/ActivityLog.php';
 require_once __DIR__ . '/lib/UserContext.php';
 
@@ -58,5 +60,9 @@ if ($publicComputer) {
 }
 ActivityLog::log(UserContext::getLoggedInUserContext(), 'user.login', $loginContext);
 
-header('Location: ' . ($next ?: '/manage/'));
+// Always to the person's own site first, whatever page they were heading for
+// (?next= only brings a failed attempt back to the same form). Someone
+// without a site, such as an admin, lands on the authoring area.
+$ownSite = SiteManagement::findByUserId((int)$u['id']);
+header('Location: ' . ($ownSite !== null ? SiteResolver::publicHomeUrl($ownSite) : '/manage/'));
 exit;
