@@ -86,6 +86,14 @@ if [ -z "${DEPLOY_PULLED:-}" ]; then
     DEPLOY_PULLED=1 exec /bin/bash "$SELF"
 fi
 REV="$(git -C "$REPO_DIR" rev-parse --short HEAD)"
+
+# deploy/deploy.sh was the first deploy script: a hand-made copy of an example,
+# never tracked by git, so pulls leave it behind. It does not install
+# config.local.php. Remove it so it cannot be run by mistake.
+if [ -f "$REPO_DIR/deploy/deploy.sh" ] && ! git -C "$REPO_DIR" ls-files --error-unmatch deploy/deploy.sh >/dev/null 2>&1; then
+    rm -f "$REPO_DIR/deploy/deploy.sh"
+    log "removed the obsolete deploy/deploy.sh from the clone (use deploy/scarsdalemath.com.sh)"
+fi
 log "clone is at $REV"
 
 php -l "$REPO_DIR/www/config.php" >/dev/null || die "www/config.php in $REV has a syntax error"
