@@ -116,6 +116,10 @@ final class SiteUI {
                      . '<path d="M17 14 H9 Q8 28 20 30 M47 14 H55 Q56 28 44 30" class="t-handle"/>'
                      . '<path d="M22 14 H29 V30 Q23 27 22 20 Z" class="t-shine"/>'
                      . '<path d="M28 40 H36 V48 H28 Z M20 48 H44 V56 H20 Z" class="t-main"/>',
+            'rosette' => '<path d="M22 36 L14 60 L24 54 L30 62 L34 40 Z M42 36 L50 60 L40 54 L34 62 L30 40 Z" class="t-ribbon"/>'
+                     . '<path d="M32 4 L37 9 L44 7 L46 14 L53 16 L51 23 L56 28 L51 33 L53 40 L46 42 L44 49 L37 47 L32 52 L27 47 L20 49 L18 42 L11 40 L13 33 L8 28 L13 23 L11 16 L18 14 L20 7 L27 9 Z" class="t-main"/>'
+                     . '<circle cx="32" cy="28" r="12" class="t-shine"/>'
+                     . '<path d="M26 28 L30.5 32.5 L39 23.5" fill="none" class="t-tick"/>',
             'crown' => '<path d="M8 46 L6 18 L20 30 L32 10 L44 30 L58 18 L56 46 Z" class="t-main"/>'
                      . '<path d="M8 48 H56 V56 H8 Z" class="t-main"/>'
                      . '<circle cx="32" cy="38" r="4.5" class="t-shine"/><circle cx="18" cy="40" r="3" class="t-shine"/><circle cx="46" cy="40" r="3" class="t-shine"/>',

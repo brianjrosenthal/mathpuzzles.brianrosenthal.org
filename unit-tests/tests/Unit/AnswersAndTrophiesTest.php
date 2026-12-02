@@ -45,7 +45,7 @@ final class AnswersAndTrophiesTest extends TestCase
         $right = PuzzleAnswerManagement::submit($this->dean, $id, '  8   penguins ');
         $this->assertTrue($right['correct']);
         $this->assertTrue($right['first_time']);
-        $this->assertSame(['solved_1'], $this->keys($right['trophies']));
+        $this->assertSame(['solved_1', 'visited_1'], $this->keys($right['trophies']), 'a first solve, and it was on someone else\'s site');
         $this->assertTrue(PuzzleAnswerManagement::hasSolved($this->dean->id, $id));
         $this->assertSame([$id => true], PuzzleAnswerManagement::solvedPuzzleIds($this->dean->id));
 
@@ -170,7 +170,7 @@ final class AnswersAndTrophiesTest extends TestCase
         $this->assertSame(5, $shelf['solved_5']['needs']);
         $this->assertSame(0, $shelf['posted_1']['progress']);
 
-        $this->assertEquals([$this->dean->id => 1, $this->eve->id => 2], TrophyManagement::countsWonByUsers([$this->dean->id, $this->eve->id, $this->admin->id]), 'someone with none is left out');
+        $this->assertEquals([$this->dean->id => 2, $this->eve->id => 2], TrophyManagement::countsWonByUsers([$this->dean->id, $this->eve->id, $this->admin->id]), 'someone with none is left out');
     }
 
     public function testAwardCatchesUpOnTrophiesEarnedBeforeTrophiesExisted(): void
@@ -180,5 +180,28 @@ final class AnswersAndTrophiesTest extends TestCase
         pdo()->exec('DELETE FROM user_trophies');
         $this->assertSame(['posted_1', 'posted_2'], $this->keys(TrophyManagement::award($this->eve, $this->eve->id)));
         $this->assertSame([], TrophyManagement::award($this->eve, $this->eve->id));
+    }
+
+    public function testSolvingSomeoneElsesPuzzleWinsItsOwnTrophyAndYourOwnPuzzlesDoNotCount(): void
+    {
+        $mine = $this->puzzle($this->dean, 'Dean\'s own', '1');
+        $own = PuzzleAnswerManagement::submit($this->dean, $mine, '1');
+        $this->assertSame(['solved_1'], $this->keys($own['trophies']), 'solving your own puzzle is a solve, but not a visit');
+        $this->assertSame(0, TrophyManagement::countsFor($this->dean->id)['visited']);
+
+        $theirs = [];
+        foreach (range(1, 5) as $n) {
+            $theirs[] = $this->puzzle($this->eve, 'Eve ' . $n, (string)$n);
+        }
+        $first = PuzzleAnswerManagement::submit($this->dean, $theirs[0], '1');
+        $this->assertSame(['visited_1'], $this->keys($first['trophies']));
+        PuzzleAnswerManagement::submit($this->dean, $theirs[0], '1');          // the same puzzle again is not another visit
+        foreach ([1, 2, 3] as $i) {
+            PuzzleAnswerManagement::submit($this->dean, $theirs[$i], (string)($i + 1));
+        }
+        $this->assertSame(4, TrophyManagement::countsFor($this->dean->id)['visited']);
+        $this->assertSame(5, TrophyManagement::countsFor($this->dean->id)['solved'], 'his own puzzle counts as a solve');
+        $fifth = PuzzleAnswerManagement::submit($this->dean, $theirs[4], '5');
+        $this->assertSame(['visited_5'], $this->keys($fifth['trophies']), 'the fifth of other people\'s');
     }
 }

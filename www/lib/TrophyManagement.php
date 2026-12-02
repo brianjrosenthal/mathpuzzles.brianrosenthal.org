@@ -6,7 +6,8 @@ require_once __DIR__ . '/UserContext.php';
 require_once __DIR__ . '/ActivityLog.php';
 
 /**
- * Trophies: small prizes for posting puzzles and for solving them. A trophy is
+ * Trophies: small prizes for posting puzzles, for solving them, and for
+ * solving ones on other people's sites. A trophy is
  * won the moment its count is reached and is kept for good (unpublishing a
  * puzzle later does not take it back). All SQL for user_trophies lives here.
  *
@@ -19,7 +20,8 @@ final class TrophyManagement {
     /**
      * key => what it is. 'counts' is which number it watches: 'posted' = the
      * user's published puzzles, 'solved' = different puzzles they have answered
-     * correctly. Listed in the order they sit on the shelf.
+     * correctly (their own included), 'visited' = the ones among those that are
+     * on someone else's site. Listed in the order they sit on the shelf.
      * @var array<string,array{title:string,how:string,counts:string,needs:int,icon:string}>
      */
     public const TROPHIES = [
@@ -31,6 +33,8 @@ final class TrophyManagement {
         'solved_5'  => ['title' => 'Sharp Thinker',   'how' => 'Solve 5 puzzles',         'counts' => 'solved', 'needs' => 5,  'icon' => 'medal'],
         'solved_10' => ['title' => 'Brainiac',        'how' => 'Solve 10 puzzles',        'counts' => 'solved', 'needs' => 10, 'icon' => 'cup'],
         'solved_25' => ['title' => 'Unstoppable',     'how' => 'Solve 25 puzzles',        'counts' => 'solved', 'needs' => 25, 'icon' => 'crown'],
+        'visited_1' => ['title' => 'Explorer',        'how' => "Solve someone else's puzzle",   'counts' => 'visited', 'needs' => 1, 'icon' => 'rosette'],
+        'visited_5' => ['title' => 'Globetrotter',    'how' => "Solve 5 of other people's puzzles", 'counts' => 'visited', 'needs' => 5, 'icon' => 'rosette'],
     ];
 
     /** Session key holding trophies won since the last page that showed them. */
@@ -42,15 +46,17 @@ final class TrophyManagement {
 
     // ---- lookups --------------------------------------------------------------
 
-    /** The numbers trophies watch for one user. @return array{posted:int,solved:int} */
+    /** The numbers trophies watch for one user. @return array{posted:int,solved:int,visited:int} */
     public static function countsFor(int $userId): array {
         $st = self::pdo()->prepare(
             'SELECT (SELECT COUNT(*) FROM puzzles WHERE user_id = ? AND is_published = 1) AS posted,
-                    (SELECT COUNT(DISTINCT puzzle_id) FROM puzzle_answers WHERE user_id = ? AND is_correct = 1) AS solved'
+                    (SELECT COUNT(DISTINCT puzzle_id) FROM puzzle_answers WHERE user_id = ? AND is_correct = 1) AS solved,
+                    (SELECT COUNT(DISTINCT a.puzzle_id) FROM puzzle_answers a JOIN puzzles p ON p.id = a.puzzle_id
+                      WHERE a.user_id = ? AND a.is_correct = 1 AND p.user_id <> a.user_id) AS visited'
         );
-        $st->execute([$userId, $userId]);
-        $row = $st->fetch() ?: ['posted' => 0, 'solved' => 0];
-        return ['posted' => (int)$row['posted'], 'solved' => (int)$row['solved']];
+        $st->execute([$userId, $userId, $userId]);
+        $row = $st->fetch() ?: ['posted' => 0, 'solved' => 0, 'visited' => 0];
+        return ['posted' => (int)$row['posted'], 'solved' => (int)$row['solved'], 'visited' => (int)$row['visited']];
     }
 
     /** Keys of the trophies a user has won, as key => awarded_at. */
