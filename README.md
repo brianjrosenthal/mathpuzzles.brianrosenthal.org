@@ -84,7 +84,8 @@ run; the real database is never touched.
 - `www/lib/puzzlegen/` — the puzzle writer: `generate_puzzle.py` and the
   instructions it gives Claude (`prompt.md`). `lib/PuzzleGenerationManagement.php`
   runs it as a background job.
-- `deploy/` — the deploy script and `cloudflare-worker/`, the Worker that
-  serves the subdomains. (The Apache vhost and PHP-FPM pool examples are an
-  unused alternative for a self-managed server.)
+- `deploy/` — `scarsdalemath.com.sh`, the deploy script run on the server,
+  and `cloudflare-worker/`, the Worker that serves the subdomains. (The Apache
+  vhost and PHP-FPM pool examples are an unused alternative for a
+  self-managed server.)
 - `docs/deployment.md` — DreamHost, Cloudflare, the puzzle writer and custom domains.

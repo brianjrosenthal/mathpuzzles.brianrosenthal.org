@@ -9,7 +9,7 @@ $root = __DIR__ . '/../www';
 $uri = (string)parse_url($_SERVER['REQUEST_URI'] ?? '/', PHP_URL_PATH);
 $path = ltrim($uri, '/');
 
-if (preg_match('#^(logs|db_migrations|lib)(/|$)|\.log$|^config\.local\.php(\.example)?$|^schema\.sql$#', $path) === 1) {
+if (preg_match('#^(logs|db_migrations|lib)(/|$)|\.log$|^config\.local\.php(\.example)?$|^schema\.sql$|^DEPLOYED$#', $path) === 1) {
     http_response_code(403);
     echo 'Forbidden';
     return true;

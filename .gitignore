@@ -1,12 +1,10 @@
 # ==========================================================================
 # Secrets — NEVER commit. Only the *.example templates are tracked.
 # ==========================================================================
-# Local application config (DB creds, SMTP, HMAC key)
+# Local application config (DB creds, SMTP, HMAC key). On the server the
+# master copy lives outside the checkout, in ~/deploy/scarsdalemath.com.secrets/ (deploy/scarsdalemath.com.sh).
 config.local.php
 www/config.local.php
-
-# The deploy script carries the server login; only deploy.sh.example is tracked.
-deploy/deploy.sh
 
 # Every env secret file (.env). *.env.example templates are not matched.
 *.env

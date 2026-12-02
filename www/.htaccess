@@ -30,6 +30,11 @@ Options -Indexes
   Require all denied
 </FilesMatch>
 
+# Written by the deploy script: which revision is live.
+<FilesMatch "^DEPLOYED$">
+  Require all denied
+</FilesMatch>
+
 <FilesMatch "^schema\.sql$">
   Require all denied
 </FilesMatch>

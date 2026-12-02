@@ -49,28 +49,34 @@ The domain is registered with Cloudflare, so its DNS is already there
 
 ## 3. Files, config and first sign-in
 
-1. **Files.** In a shell on the server, check the repository out next to the
-   web directory (not into it: only `www/` belongs there) and deploy from it:
+The server is laid out like the other sites:
+
+| Path | What it is |
+|---|---|
+| `~/deploy/scarsdalemath.com/` | The git clone. Never served. |
+| `~/deploy/scarsdalemath.com.secrets/config.local.php` | The real config (`chmod 600`). Edit it here; it is installed into the web root on every deploy. |
+| `~/scarsdalemath.com/` | The web root DreamHost serves, rebuilt from `www/` on every deploy. Never edit it by hand. |
+| `~/scarsdalemath.com.old/` | The web root as it was before the last deploy. |
+
+`deploy/scarsdalemath.com.sh` does the whole deploy: it pulls the clone,
+builds a fresh web root from `www/` plus the secrets config, and swaps it into
+place. It stops before touching the live site if the config is missing or
+broken. Only `logs/` (the app's logs and the puzzle writer's job files),
+`.well-known` and DreamHost's `.dh-diag` carry over from the old web root. It
+does not apply database migrations; it lists the pending ones at the end.
+
+1. **Checkout and config.** In a shell on the server:
 
    ```bash
-   git clone https://github.com/brianjrosenthal/scarsdalemath.com.git ~/scarsdalemath-src
-   cd ~/scarsdalemath-src
-   cp deploy/deploy.sh.example deploy/deploy.sh    # WEB_DIR defaults to ~/scarsdalemath.com
-   bash deploy/deploy.sh
+   mkdir -p ~/deploy/scarsdalemath.com.secrets && chmod 700 ~/deploy/scarsdalemath.com.secrets
+   git clone https://github.com/brianjrosenthal/scarsdalemath.com.git ~/deploy/scarsdalemath.com
+   cd ~/deploy/scarsdalemath.com
+   cp www/config.local.php.example ~/deploy/scarsdalemath.com.secrets/config.local.php
+   chmod 600 ~/deploy/scarsdalemath.com.secrets/config.local.php
+   nano ~/deploy/scarsdalemath.com.secrets/config.local.php
    ```
 
-   The script copies `www/` into the web directory and never overwrites
-   `config.local.php`, the logs or the puzzle writer's job files. (The same
-   script deploys from your own computer if you set `REMOTE` in it.)
-2. **Schema and Eve's puzzles**, from the checkout:
-
-   ```bash
-   mysql -h MYSQL_HOST -u USER -p DATABASE < www/schema.sql
-   mysql -h MYSQL_HOST -u USER -p DATABASE < deploy/seed-eve.sql
-   ```
-
-3. **Config.** Copy `config.local.php.example` to `config.local.php` in the
-   web directory (`chmod 600` it) and fill in:
+   Set these in it:
    - `DB_*` — the database from step 1.
    - `MAIN_HOST = 'scarsdalemath.com'`.
    - `SUBDOMAIN_PROXY_KEY` — a long random string
@@ -80,6 +86,21 @@ The domain is registered with Cloudflare, so its DNS is already there
    - `REMEMBER_TOKEN_KEY` — another long random string.
    - `SUPER_PASSWORD` — leave `''`.
    - `ANTHROPIC_API_KEY` — see step 6; leave empty until then.
+2. **Schema and Eve's puzzles**, from the checkout:
+
+   ```bash
+   mysql -h MYSQL_HOST -u USER -p DATABASE < www/schema.sql
+   mysql -h MYSQL_HOST -u USER -p DATABASE < deploy/seed-eve.sql
+   ```
+
+3. **Deploy.**
+
+   ```bash
+   bash ~/deploy/scarsdalemath.com/deploy/scarsdalemath.com.sh
+   ```
+
+   If the panel's web directory is not `~/scarsdalemath.com`, name it:
+   `WEB_ROOT=~/other-dir bash ~/deploy/scarsdalemath.com/deploy/scarsdalemath.com.sh`.
 4. **Sign in** at `https://scarsdalemath.com/login.php` with the seeded admin
    account (the one `www/schema.sql` creates; password `mathpuzzles`) and
    change the password straight away (profile menu → Change Password). Check
@@ -113,7 +134,9 @@ certificate of step 2.4 is not in place yet.
 
 ## 5. Switch the links over to the subdomains
 
-Set `SITE_SUBDOMAINS` to `true` in `config.local.php`. From then on the
+Set `SITE_SUBDOMAINS` to `true` in the secrets directory's `config.local.php`
+and deploy again (every config change is made there and deployed, never
+edited in the web root). From then on the
 directory, "View site", canonical addresses and RSS feeds use
 `https://{slug}.scarsdalemath.com/`. The `/{slug}/` addresses keep working.
 
@@ -135,7 +158,8 @@ Nothing has to be installed: the script uses only Python's standard library
 1. **API key.** console.anthropic.com → API keys → Create key. The account
    needs credit (Billing). Setting a monthly spend limit there is a sensible
    backstop.
-2. **Config**, in `config.local.php`:
+2. **Config**, in `~/deploy/scarsdalemath.com.secrets/config.local.php`, then
+   deploy:
 
    ```php
    define('ANTHROPIC_API_KEY', 'sk-ant-...');
@@ -155,7 +179,7 @@ Console's usage page shows the spend. The daily limit caps a site at 10
 requests a day.
 
 **When it fails**, the page says so in a sentence, and the details are in
-`logs/puzzlegen/job-N.log` in the web directory (and in Admin → Activity Log
+`~/scarsdalemath.com/logs/puzzlegen/job-N.log` (and in Admin → Activity Log
 as `puzzle_generation.fail`):
 
 - *"could not be started"* — PHP could not run Python in the background.
@@ -192,17 +216,22 @@ shared with a custom domain, so a child who works there signs in there (the
 
 ## 9. Later releases
 
+Push to GitHub, then on the server:
+
 ```bash
-cd ~/scarsdalemath-src && git pull && bash deploy/deploy.sh
-bash ~/scarsdalemath.com/db_migrations/migrate.sh    # or Admin → Migrations
+bash ~/deploy/scarsdalemath.com/deploy/scarsdalemath.com.sh
 ```
+
+It pulls the new revision itself. If it reports pending migrations, apply
+them from Admin → Migrations (or with the `migrate.sh` command it prints). If
+a release goes wrong, the previous web root is in `~/scarsdalemath.com.old/`.
 
 ## 10. Smoke test
 
 - `https://scarsdalemath.com/` lists the sites; each link opens the child's
   subdomain.
 - `https://eve.scarsdalemath.com/`, `/puzzles/`, `/about/` and `/rss.xml` load.
-- `/config.local.php`, `/schema.sql`, `/lib/SiteUI.php` and
+- `/config.local.php`, `/schema.sql`, `/DEPLOYED`, `/lib/SiteUI.php` and
   `/logs/puzzlegen/` are refused (403).
 - Sign in on the main site, open Eve's subdomain: the dark owner bar appears
   with *+ New puzzle*.
