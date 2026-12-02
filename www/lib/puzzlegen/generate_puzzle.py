@@ -19,7 +19,9 @@ Claude is reached in one of two ways:
 
 Briefing (JSON):
     site_title, author   whose site the puzzle is for
-    focus                what sort of puzzle is wanted ('' = writer's choice)
+    level                'easy' | 'medium' | 'hard' (prompt.md says what each means)
+    topic, topic_tag     the topic to write about and the label to file it under
+    focus                a wish in the child's own words ('' = none)
     earlier              [{title, topics, difficulty, teaser}], newest first
     recent               the newest few puzzles in full, as Markdown
 
@@ -66,9 +68,12 @@ SYSTEM_PROMPT = (
 API_URL = os.environ.get("ANTHROPIC_BASE_URL", "https://api.anthropic.com").rstrip("/") + "/v1/messages"
 API_VERSION = "2026-10-21"
 DEFAULT_API_MODEL = "claude-opus-5-5"
-# Thinking depth. "high" because a wrong answer in a published puzzle is the
-# failure that matters here; "medium" is cheaper and quicker.
-API_EFFORT = "high"
+# Thinking depth for each level. A wrong answer in a published puzzle is the
+# failure that matters, and it is the hard puzzles that are easy to get wrong;
+# a one-step problem does not need (or deserve the cost of) deep thought.
+API_EFFORT = {"easy": "low", "medium": "medium", "hard": "high"}
+LEVELS = {"easy": 1, "medium": 2, "hard": 3}
+DEFAULT_LEVEL = "medium"
 # Room for the thinking as well as the draft; a draft itself is ~1,500 tokens.
 API_MAX_TOKENS = 16000
 # Models that take the server-side refusal fallback: if a safety classifier
@@ -80,8 +85,9 @@ API_ATTEMPTS = 3
 TITLE_LIMITS = (5, 80)
 TEASER_LIMITS = (40, 200)
 ANSWER_LIMIT = 40
-PUZZLE_WORDS = (60, 400)
-TOTAL_WORDS = (150, 900)
+# Words in the problem itself, by level; and in the whole reply.
+PUZZLE_WORDS = {"easy": (12, 120), "medium": (25, 250), "hard": (60, 400)}
+TOTAL_WORDS = (40, 900)
 TOPIC_RE = re.compile(r"^[a-z]+(?:[ -][a-z]+)*$")
 SECTION_RE = re.compile(r"^##[ \t]+(.+?)[ \t]*#*[ \t]*$", re.M)
 WORD_RE = re.compile(r"[^\W_]+(?:['’/-][^\W_]+)*", re.U)
@@ -127,14 +133,14 @@ def run_claude(claude_bin, model, prompt, timeout):
     return done.stdout
 
 
-def run_api(api_key, model, prompt, timeout):
+def run_api(api_key, model, prompt, timeout, effort):
     """One Messages API call: the prompt goes in as the user message, the reply's text comes back."""
     model = model or DEFAULT_API_MODEL
     body = {
         "model": model,
         "max_tokens": API_MAX_TOKENS,
         "system": SYSTEM_PROMPT,
-        "output_config": {"effort": API_EFFORT},
+        "output_config": {"effort": effort},
         "messages": [{"role": "user", "content": prompt}],
     }
     headers = {
@@ -270,7 +276,7 @@ def slug(text):
     return re.sub(r"[^a-z0-9]+", "-", text.lower()).strip("-")
 
 
-def problems_with(puzzle, taken_titles):
+def problems_with(puzzle, taken_titles, level=DEFAULT_LEVEL, topic_tag=""):
     """Everything wrong with a parsed draft, as sentences Claude can act on."""
     out = []
     title, teaser = puzzle["title"], puzzle["teaser"]
@@ -283,8 +289,10 @@ def problems_with(puzzle, taken_titles):
     topics = puzzle["topics"]
     if not 1 <= len(topics) <= 3 or any(not TOPIC_RE.match(t) or len(t) > 30 for t in topics):
         out.append("Use one to three short lower-case topics (letters, spaces and hyphens only).")
-    if puzzle["difficulty"] not in (1, 2, 3):
-        out.append("difficulty must be 1, 2 or 3.")
+    if puzzle["difficulty"] != LEVELS[level]:
+        out.append("difficulty must be %d, because the briefing asks for the %s level." % (LEVELS[level], level))
+    if topic_tag and (not topics or topics[0] != topic_tag):
+        out.append("topics must start with %s, the tag given in the briefing." % topic_tag)
     answer = puzzle["answer"]
     if not answer:
         out.append("Give the answer on an answer: line in the front matter.")
@@ -299,8 +307,9 @@ def problems_with(puzzle, taken_titles):
     if re.search(r"<[a-zA-Z!/][^>\n]*>", whole) or re.search(r"\]\([^)]*\)|https?://", whole):
         out.append("Use plain Markdown only: no HTML, SVG, images or links.")
     q, total = word_count(puzzle["question_markdown"]), word_count(whole)
-    if not PUZZLE_WORDS[0] <= q <= PUZZLE_WORDS[1]:
-        out.append("The puzzle is %d words; it must be %d to %d." % ((q,) + PUZZLE_WORDS))
+    low, high = PUZZLE_WORDS[level]
+    if not low <= q <= high:
+        out.append("The problem is %d words; at the %s level it must be %d to %d." % (q, level, low, high))
     if not TOTAL_WORDS[0] <= total <= TOTAL_WORDS[1]:
         out.append("The whole draft is %d words; it must be %d to %d." % ((total,) + TOTAL_WORDS))
     return out
@@ -327,18 +336,27 @@ def to_markdown(puzzle):
 
 # ---- prompts --------------------------------------------------------------
 
+def level_of(brief):
+    level = str(brief.get("level", "")).lower()
+    return level if level in LEVELS else DEFAULT_LEVEL
+
+
 def writing_prompt(brief):
     with open(os.path.join(HERE, "prompt.md"), encoding="utf-8") as f:
         text = f.read().rstrip() + "\n\n## Briefing\n\n"
     text += "Site: %s\n" % brief.get("site_title", "")
     if brief.get("author"):
         text += "Written by: %s\n" % brief["author"]
+    text += "Level: %s\n" % level_of(brief)
+    if brief.get("topic"):
+        text += "Topic: %s\n" % brief["topic"]
+        text += "Topic tag (first entry of topics): %s\n" % brief.get("topic_tag", "")
+    else:
+        text += "Topic: choose one from the list that the earlier puzzles have not used lately.\n"
     focus = " ".join(str(brief.get("focus", "")).split())
     if focus:
         # json.dumps keeps whatever the child typed inside one quoted string.
-        text += "Puzzle asked for (the child's words): %s\n" % json.dumps(focus, ensure_ascii=False)
-    else:
-        text += "Nothing in particular was asked for: choose the kind of puzzle yourself.\n"
+        text += "The child's wish (their words): %s\n" % json.dumps(focus, ensure_ascii=False)
     earlier = brief.get("earlier") or []
     if earlier:
         text += "\nEarlier puzzles on this site, newest first, as [title, topics, difficulty, teaser]:\n"
@@ -409,7 +427,7 @@ def generate(brief, ask):
         for attempt in (1, 2):
             try:
                 puzzle = parse_draft(raw)
-                issues = problems_with(puzzle, taken)
+                issues = problems_with(puzzle, taken, level_of(brief), str(brief.get("topic_tag", "")))
             except ValueError as e:
                 puzzle, issues = None, [str(e)]
             if not issues:
