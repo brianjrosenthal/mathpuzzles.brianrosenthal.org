@@ -11,7 +11,7 @@ require_once __DIR__ . '/../config.php';
  * Points come only from things that involve someone else, so nobody can climb
  * by pressing "Write me a puzzle" and answering their own:
  *
- *   - solving a puzzle on someone else's site: 10, 20 or 30 for an easy,
+ *   - solving a puzzle on someone else's site: 10, 50 or 200 for an easy,
  *     medium or hard one, once per puzzle;
  *   - someone else solving one of your puzzles: 5 for you, once per solver
  *     per puzzle.
@@ -20,14 +20,14 @@ require_once __DIR__ . '/../config.php';
  */
 final class LeaderboardManagement {
 
-    /** Points for solving someone else's puzzle, per star of its difficulty. */
-    public const POINTS_PER_STAR = 10;
+    /** Points for solving someone else's puzzle, by its difficulty (1-3 stars). */
+    public const SOLVE_POINTS = [1 => 10, 2 => 50, 3 => 200];
     /** Points to a puzzle's author each time someone else solves it. */
     public const AUTHOR_POINTS = 5;
 
     /** What a puzzle is worth to someone who solves it (and does not own it). */
     public static function pointsFor(array $puzzle): int {
-        return self::POINTS_PER_STAR * max(1, (int)$puzzle['difficulty']);
+        return self::SOLVE_POINTS[(int)$puzzle['difficulty']] ?? self::SOLVE_POINTS[1];
     }
 
     /**
@@ -41,6 +41,12 @@ final class LeaderboardManagement {
         $solves = "(SELECT DISTINCT a.user_id AS solver_id, a.puzzle_id, p.user_id AS author_id, p.difficulty
                     FROM puzzle_answers a JOIN puzzles p ON p.id = a.puzzle_id
                     WHERE a.is_correct = 1 AND p.user_id <> a.user_id)";
+        // The same table as SOLVE_POINTS, for the database to add up.
+        $worth = 'CASE difficulty';
+        foreach (self::SOLVE_POINTS as $stars => $points) {
+            $worth .= ' WHEN ' . (int)$stars . ' THEN ' . (int)$points;
+        }
+        $worth .= ' ELSE ' . (int)self::SOLVE_POINTS[1] . ' END';
         $rows = pdo()->query(
             "SELECT u.id AS user_id, u.first_name, u.avatar, s.slug, s.domain, s.title AS site_title,
                     COALESCE(sv.points, 0) + COALESCE(au.points, 0) AS points,
@@ -49,7 +55,7 @@ final class LeaderboardManagement {
                     (SELECT COUNT(*) FROM user_trophies t WHERE t.user_id = u.id) AS trophies
              FROM sites s
              JOIN users u ON u.id = s.user_id
-             LEFT JOIN (SELECT solver_id, SUM(" . self::POINTS_PER_STAR . " * difficulty) AS points, COUNT(*) AS solved
+             LEFT JOIN (SELECT solver_id, SUM($worth) AS points, COUNT(*) AS solved
                         FROM $solves x GROUP BY solver_id) sv ON sv.solver_id = u.id
              LEFT JOIN (SELECT author_id, " . self::AUTHOR_POINTS . " * COUNT(*) AS points, COUNT(*) AS solved_by_others
                         FROM $solves y GROUP BY author_id) au ON au.author_id = u.id

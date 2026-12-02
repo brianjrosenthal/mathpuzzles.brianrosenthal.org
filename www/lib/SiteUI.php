@@ -411,9 +411,9 @@ final class SiteUI {
                    . '</li>';
         }
         $html .= '</ol>';
-        $per = LeaderboardManagement::POINTS_PER_STAR;
+        $worth = LeaderboardManagement::SOLVE_POINTS;
         $html .= '<section class="lb-rules"><h2>How to get points</h2><ul>'
-               . '<li>Solve a puzzle on someone else\'s site: <b>' . $per . '</b> for an easy one, <b>' . (2 * $per) . '</b> for a medium one, <b>' . (3 * $per) . '</b> for a hard one.</li>'
+               . '<li>Solve a puzzle on someone else\'s site: <b>' . $worth[1] . '</b> for an easy one, <b>' . $worth[2] . '</b> for a medium one, <b>' . $worth[3] . '</b> for a hard one.</li>'
                . '<li>Every time someone else solves one of <em>your</em> puzzles: <b>' . LeaderboardManagement::AUTHOR_POINTS . '</b> for you.</li>'
                . '</ul><p class="small">Your own puzzles do not count, so go and visit the other sites.</p></section>';
         return $html;
