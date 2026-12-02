@@ -220,3 +220,5 @@ summary::marker { color: var(--accent); }
 @media (max-width: 30rem) {
   .answer-form { grid-template-columns: 1fr; }
 }
+.explanations .you { font-weight: 400; color: var(--muted); }
+.explanations-empty { font-size: .95rem; color: var(--muted); margin: .3rem 0 0; }

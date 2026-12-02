@@ -302,21 +302,32 @@ final class SiteUI {
     }
 
     /**
-     * How the solvers say they worked a puzzle out. Only shown to readers who
-     * have solved it themselves (and the owner), so it does not give the
-     * answer away. Explanations are children's own words: shown as plain text.
+     * How the people who solved a puzzle say they worked it out: each one's
+     * picture, first name and explanation. Only shown to readers who have
+     * solved it themselves (and the owner), so it does not give the answer
+     * away; for them it is always there, saying so when nobody has explained
+     * yet. Explanations are children's own words: shown as plain text.
      * @param array $explanations rows from PuzzleAnswerManagement::explanationsFor()
      */
     public static function explanationsHtml(array $explanations): string {
+        $me = (int)(current_user()['id'] ?? 0);
+        $html = '<h3>How people worked it out</h3>';
+        $mine = array_filter($explanations, static fn(array $e): bool => (int)$e['user_id'] === $me);
         if ($explanations === []) {
-            return '';
+            return $html . '<p class="explanations-empty">Nobody has explained how they did it yet. Be the first: write yours in the box above and check your answer again.</p>';
         }
-        $html = '<h3>How people worked it out</h3><ul class="explanations">';
+        $html .= '<ul class="explanations">';
         foreach ($explanations as $e) {
+            $own = (int)$e['user_id'] === $me;
             $html .= '<li>' . Avatars::svg((string)$e['avatar'], 36, (string)$e['first_name'])
-                   . '<div><b>' . self::h($e['first_name']) . '</b><p>' . nl2br(self::h($e['explanation'])) . '</p></div></li>';
+                   . '<div><b>' . self::h($e['first_name']) . ($own ? ' <span class="you">(you)</span>' : '') . '</b>'
+                   . '<p>' . nl2br(self::h($e['explanation'])) . '</p></div></li>';
         }
-        return $html . '</ul>';
+        $html .= '</ul>';
+        if ($mine === [] && $me > 0) {
+            $html .= '<p class="explanations-empty">Want to add yours? Write it in the box above and check your answer again.</p>';
+        }
+        return $html;
     }
 
     public static function solversLabel(int $n): string {
