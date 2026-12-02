@@ -12,6 +12,7 @@
 #   ~/deploy/scarsdalemath.com.secrets/config.local.php    the real config (chmod 600)
 #   ~/scarsdalemath.com/                                   the web root, rebuilt on every deploy
 #   ~/scarsdalemath.com.old/                               the web root before the last deploy
+#   ~/deploy/scarsdalemath.com.deploy.log                  webhook and deploy output
 #
 # Edit config.local.php in the secrets directory, never in the web root: every
 # deploy installs it afresh.
@@ -24,6 +25,9 @@
 # nothing needs chown. The only things in the web root that survive a deploy
 # are logs/ (the app's logs and the puzzle writer's job files), .well-known
 # and DreamHost's .dh-diag link.
+#
+# A push to GitHub runs this script through the webhook (www/gitwebhook.php),
+# which appends the output to ~/deploy/scarsdalemath.com.deploy.log.
 #
 # Updating the clone can change this very file, so step 1 does only that and
 # then starts the script again from the copy just pulled. Everything after
@@ -66,6 +70,8 @@ command -v php >/dev/null 2>&1          || die "php not found in PATH"
 php -l "$SECRETS_DIR/config.local.php" >/dev/null || die "$SECRETS_DIR/config.local.php has a syntax error"
 php -r 'require $argv[1]; exit(defined("DB_NAME") && DB_NAME !== "" ? 0 : 1);' "$SECRETS_DIR/config.local.php" \
     || die "$SECRETS_DIR/config.local.php does not define DB_NAME"
+php -r 'require $argv[1]; exit(defined("WEBHOOK_SECRET") && WEBHOOK_SECRET !== "" ? 0 : 1);' "$SECRETS_DIR/config.local.php" \
+    || echo "WARNING: WEBHOOK_SECRET is empty in $SECRETS_DIR/config.local.php, so pushes will not deploy" >&2
 
 # ---- 1. update the clone, then carry on as the script in the revision just pulled ----
 if [ -z "${DEPLOY_PULLED:-}" ]; then
@@ -83,6 +89,7 @@ REV="$(git -C "$REPO_DIR" rev-parse --short HEAD)"
 log "clone is at $REV"
 
 php -l "$REPO_DIR/www/config.php" >/dev/null || die "www/config.php in $REV has a syntax error"
+php -l "$REPO_DIR/www/gitwebhook.php" >/dev/null || die "www/gitwebhook.php in $REV has a syntax error"
 
 # ---- 2. build the new web root in a staging dir ------------------------------
 log "building $NEW_ROOT"

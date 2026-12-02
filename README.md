@@ -93,6 +93,7 @@ run; the real database is never touched.
 - `www/lib/puzzlegen/` — the puzzle writer: `generate_puzzle.py` and the
   instructions it gives Claude (`prompt.md`). `lib/PuzzleGenerationManagement.php`
   runs it as a background job.
+- `www/gitwebhook.php` — called by GitHub on every push; runs the deploy script.
 - `deploy/` — `scarsdalemath.com.sh`, the deploy script run on the server,
   and `cloudflare-worker/`, the Worker that serves the subdomains. (The Apache
   vhost and PHP-FPM pool examples are an unused alternative for a

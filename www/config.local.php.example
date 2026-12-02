@@ -51,6 +51,17 @@ define('SMTP_FROM_NAME', 'Math Puzzles');   // From name seen in emails
 // Set to a long random string, e.g., bin2hex(random_bytes(32)).
 define('REMEMBER_TOKEN_KEY', '');
 
+// ---- GitHub webhook (gitwebhook.php): a push to GitHub deploys the site ----
+// Same value as the "Secret" field of the GitHub webhook; '' disables the endpoint.
+// Generate with:  php -r 'echo bin2hex(random_bytes(32)), "\n";'
+define('WEBHOOK_SECRET', '');
+define('WEBHOOK_BRANCH', 'main');
+// Optional. By default the webhook runs deploy/scarsdalemath.com.sh in the
+// clone at ~/deploy/scarsdalemath.com and logs to
+// ~/deploy/scarsdalemath.com.deploy.log, working out ~ from where the web root is.
+// define('DEPLOY_SCRIPT', '/home/USER/deploy/scarsdalemath.com/deploy/scarsdalemath.com.sh');
+// define('DEPLOY_LOG', '/home/USER/deploy/scarsdalemath.com.deploy.log');
+
 // ---- "Write me a puzzle" (lib/PuzzleGenerationManagement.php) ----
 // The button runs lib/puzzlegen/generate_puzzle.py in the background, which
 // asks Claude for a puzzle, has it checked, and publishes it on the child's

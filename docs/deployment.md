@@ -57,6 +57,7 @@ The server is laid out like the other sites:
 | `~/deploy/scarsdalemath.com.secrets/config.local.php` | The real config (`chmod 600`). Edit it here; it is installed into the web root on every deploy. |
 | `~/scarsdalemath.com/` | The web root DreamHost serves, rebuilt from `www/` on every deploy. Never edit it by hand. |
 | `~/scarsdalemath.com.old/` | The web root as it was before the last deploy. |
+| `~/deploy/scarsdalemath.com.deploy.log` | Webhook and deploy output. |
 
 `deploy/scarsdalemath.com.sh` does the whole deploy: it pulls the clone,
 builds a fresh web root from `www/` plus the secrets config, and swaps it into
@@ -84,6 +85,8 @@ does not apply database migrations; it lists the pending ones at the end.
    - `SITE_SUBDOMAINS` — leave `false` for now.
    - `SMTP_*` — needed for the activation and password-reset emails.
    - `REMEMBER_TOKEN_KEY` — another long random string.
+   - `WEBHOOK_SECRET` — a third long random string, for deploying on push
+     (step 9). Empty leaves that off.
    - `SUPER_PASSWORD` — a password that signs in as anyone picked on the login
      form, admins included. Set it only while you want that; `''` turns it off.
    - `ANTHROPIC_API_KEY` — see step 6; leave empty until then.
@@ -221,17 +224,46 @@ of the custom domain is treated as the same site. Sign-in cookies are not
 shared with a custom domain, so a child who works there signs in there (the
 *Log in* link in their site's footer).
 
-## 9. Later releases
+## 9. Later releases: push to deploy
 
-Push to GitHub, then on the server:
+A push to `main` on GitHub calls `https://scarsdalemath.com/gitwebhook.php`,
+which checks GitHub's signature and runs the deploy script. One-time setup:
+
+1. `WEBHOOK_SECRET` in the secrets config is set (step 3) and has been
+   deployed once by hand.
+2. GitHub → the repository → Settings → Webhooks → Add webhook:
+   - Payload URL: `https://scarsdalemath.com/gitwebhook.php` (the main host,
+     not a child's subdomain)
+   - Content type: `application/json`
+   - Secret: the `WEBHOOK_SECRET` value
+   - Events: just the push event
+
+   GitHub sends a ping at once; the webhook answers `Ignored ping event` (200).
+
+From then on, push to `main`. The output of each deploy is appended to
+`~/deploy/scarsdalemath.com.deploy.log`, and GitHub's webhook page shows the
+same text under *Recent Deliveries*. The script can still be run by hand:
 
 ```bash
 bash ~/deploy/scarsdalemath.com/deploy/scarsdalemath.com.sh
 ```
 
-It pulls the new revision itself. If it reports pending migrations, apply
-them from Admin → Migrations (or with the `migrate.sh` command it prints). If
-a release goes wrong, the previous web root is in `~/scarsdalemath.com.old/`.
+Migrations are never applied by a deploy. If the log reports pending ones,
+apply them from Admin → Migrations (or with the `migrate.sh` command it
+prints). To roll back, swap the previous root into place:
+
+```bash
+mv ~/scarsdalemath.com ~/scarsdalemath.com.bad && mv ~/scarsdalemath.com.old ~/scarsdalemath.com
+```
+
+If the webhook misbehaves:
+
+- **403 Invalid signature.** The GitHub secret and `WEBHOOK_SECRET` differ, or
+  the content type is not `application/json`.
+- **500 Server misconfigured.** `WEBHOOK_SECRET` is empty in the deployed
+  config. Set it in the secrets directory and deploy by hand.
+- **500 Deploy failed.** The response and the log name the line that failed;
+  the live site is unchanged unless the last step (the swap) was reached.
 
 ## 10. Smoke test
 
@@ -239,6 +271,7 @@ a release goes wrong, the previous web root is in `~/scarsdalemath.com.old/`.
   subdomain.
 - Signed out, `https://eve.scarsdalemath.com/` sends you to the login form with
   Eve's name picked. Signed in, it, `/puzzles/`, `/about/` and `/rss.xml` load.
+- `/gitwebhook.php` opened in a browser says `Missing payload or signature`.
 - `/config.local.php`, `/schema.sql`, `/DEPLOYED`, `/lib/SiteUI.php` and
   `/logs/puzzlegen/` are refused (403).
 - Sign in on the main site, open Eve's subdomain: the dark owner bar appears
