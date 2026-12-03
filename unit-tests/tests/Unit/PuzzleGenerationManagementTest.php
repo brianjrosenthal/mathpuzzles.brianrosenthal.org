@@ -69,7 +69,7 @@ final class PuzzleGenerationManagementTest extends TestCase
         $this->assertSame(1, (int)$puzzle['is_published'], 'a written puzzle goes straight onto the site');
         $this->assertNotNull($puzzle['published_at']);
         $this->assertSame('', $puzzle['solution_markdown'], 'no solution is kept, even if the script sent one');
-        $this->assertSame('Start with the jar labelled mixed.', $puzzle['hint_markdown']);
+        $this->assertSame('', $puzzle['hint_markdown'], 'nor a hint: puzzles no longer have them');
         $this->assertSame('logic', $puzzle['topics']);
         $this->assertSame(2, (int)$puzzle['difficulty']);
 

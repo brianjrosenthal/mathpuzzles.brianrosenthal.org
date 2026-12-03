@@ -96,7 +96,7 @@ final class PuzzleManagementTest extends TestCase
     public function testUpdateChangesOnlyTheGivenFieldsAndKeepsItsOwnSlug(): void
     {
         $id = $this->create(['hint_markdown' => 'Draw it.', 'topics' => 'shapes']);
-        PuzzleManagement::update($this->eve, $id, ['title' => 'The Ribbon Knot', 'difficulty' => 3, 'slug' => 'the-ribbon-loop']);
+        PuzzleManagement::update($this->admin, $id, ['title' => 'The Ribbon Knot', 'difficulty' => 3, 'slug' => 'the-ribbon-loop']);
         $p = PuzzleManagement::findById($id);
         $this->assertSame('The Ribbon Knot', $p['title']);
         $this->assertSame(3, (int)$p['difficulty']);
@@ -152,7 +152,7 @@ final class PuzzleManagementTest extends TestCase
     public function testDeleteRemovesThePuzzleAndWritesAreActivityLogged(): void
     {
         $id = $this->create();
-        PuzzleManagement::update($this->eve, $id, ['title' => 'B']);
+        PuzzleManagement::update($this->admin, $id, ['title' => 'B']);
         PuzzleManagement::setPublished($this->eve, $id, true);
         PuzzleManagement::delete($this->eve, $id);
         $this->assertNull(PuzzleManagement::findById($id));
@@ -161,5 +161,79 @@ final class PuzzleManagementTest extends TestCase
         foreach (['puzzle.create', 'puzzle.update', 'puzzle.publish', 'puzzle.delete'] as $type) {
             $this->assertContains($type, $types);
         }
+    }
+
+    public function testOnlyAnAdminCanChangeWhatAPuzzleSaysButItsOwnerCanTakeItDown(): void
+    {
+        $id = $this->create(['answer' => '8', 'is_published' => true]);
+        $this->assertTrue(PuzzleManagement::canRewrite($this->admin));
+        $this->assertFalse(PuzzleManagement::canRewrite($this->eve));
+        $this->assertFalse(PuzzleManagement::canRewrite(null));
+
+        foreach ([['title' => 'Mine now'], ['difficulty' => 3], ['answer' => '1'], ['hint_markdown' => 'The answer is 8']] as $change) {
+            try {
+                PuzzleManagement::update($this->eve, $id, $change);
+                $this->fail('the owner must not be able to change ' . key($change));
+            } catch (RuntimeException $e) {
+                $this->assertSame('Only an admin can change a puzzle.', $e->getMessage());
+            }
+        }
+        $p = PuzzleManagement::findById($id);
+        $this->assertSame(['The Ribbon Loop', 1, '8', ''], [$p['title'], (int)$p['difficulty'], $p['answer'], $p['hint_markdown']]);
+
+        PuzzleManagement::setPublished($this->eve, $id, false);
+        $this->assertSame(0, (int)PuzzleManagement::findById($id)['is_published']);
+        PuzzleManagement::delete($this->eve, $id);
+        $this->assertNull(PuzzleManagement::findById($id));
+    }
+
+    public function testCleanUpFindsAndDeletesOnlyPuzzlesThatAreNotAsClaudeWroteThem(): void
+    {
+        $dean = test_seed_user('dean@example.com', 'Dean');
+        // What "Write me a puzzle" leaves behind: a puzzle with a request record pointing at it.
+        $byClaude = function (UserContext $owner, string $title): int {
+            $id = PuzzleManagement::create($owner, $owner->id, ['title' => $title, 'question_markdown' => 'q', 'answer' => '1', 'is_published' => true]);
+            pdo()->prepare("INSERT INTO puzzle_generations (user_id, status, puzzle_id) VALUES (?, 'done', ?)")->execute([$owner->id, $id]);
+            return $id;
+        };
+        $untouched = $byClaude($this->eve, 'Untouched');
+        $edited = $byClaude($this->eve, 'Edited');
+        PuzzleManagement::update($this->admin, $edited, ['hint_markdown' => 'The answer is 1']);
+        $handMade = PuzzleManagement::create($dean, $dean->id, ['title' => 'By hand', 'question_markdown' => 'q', 'answer' => '1', 'is_published' => true]);
+        $deansOwn = $byClaude($dean, 'Deans untouched');
+        // Taking a puzzle down and putting it back is not an edit.
+        PuzzleManagement::setPublished($this->eve, $untouched, false);
+        PuzzleManagement::setPublished($this->eve, $untouched, true);
+
+        // Answers and trophies that rest on the doomed puzzles.
+        PuzzleAnswerManagement::submit($this->eve, $handMade, '1');
+        PuzzleAnswerManagement::submit($this->eve, $deansOwn, '1');
+        $this->assertSame(['posted_1', 'posted_2', 'solved_1', 'visited_1'], array_keys(TrophyManagement::wonBy($this->eve->id)));
+
+        $found = array_column(PuzzleManagement::listNotAsWritten(), 'why', 'title');
+        $this->assertEquals(['By hand' => 'written by hand', 'Edited' => 'edited by hand'], $found);
+
+        try {
+            PuzzleManagement::deleteNotAsWritten($this->eve);
+            $this->fail('only an admin may clean up');
+        } catch (RuntimeException $e) {
+            $this->assertNotNull(PuzzleManagement::findById($handMade));
+        }
+
+        $this->assertSame(2, PuzzleManagement::deleteNotAsWritten($this->admin));
+        $this->assertNull(PuzzleManagement::findById($handMade));
+        $this->assertNull(PuzzleManagement::findById($edited));
+        $this->assertNotNull(PuzzleManagement::findById($untouched));
+        $this->assertNotNull(PuzzleManagement::findById($deansOwn));
+        $this->assertSame([], PuzzleManagement::listNotAsWritten());
+        $this->assertSame(0, PuzzleManagement::deleteNotAsWritten($this->admin), 'nothing left to do');
+        $this->assertNotNull(UserManagement::findById($dean->id), 'accounts stay');
+
+        // Trophies follow what is still true: Eve has one puzzle posted and one solve left, on Dean's site.
+        $removed = TrophyManagement::recalculateAll($this->admin);
+        $this->assertSame(['posted_1', 'solved_1', 'visited_1'], array_keys(TrophyManagement::wonBy($this->eve->id)));
+        $this->assertSame(1, $removed, 'only posted_2 no longer holds for Eve; Dean keeps posted_1');
+        $this->assertSame(['posted_1'], array_keys(TrophyManagement::wonBy($dean->id)));
+        $this->assertSame(0, TrophyManagement::recalculateAll($this->admin));
     }
 }
