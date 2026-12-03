@@ -390,4 +390,49 @@ final class PuzzleGenerationManagementTest extends TestCase
         $this->assertSame([7, '', ''], [$brief['grade'], $brief['topic'], $brief['topic_tag']]);
         $this->assertSame('Hard · 7th grade puzzle', PuzzleGenerationManagement::findById($id)['requested_focus']);
     }
+
+    public function testAnotherPuzzleLikeThisOneTakesItsLevelAndTopicAndLandsOnTheAskersSite(): void
+    {
+        $this->result = null;
+        $dean = test_seed_user('dean@example.com', 'Dean');
+        SiteManagement::createForUser($dean, $dean->id, 'dean', "Dean's Math Puzzles");
+        $model = PuzzleManagement::create($this->eve, $this->eve->id, [
+            'title' => 'The Skipping Challenge', 'question_markdown' => 'Eve skips 12 times on Monday. **How many by Friday?**',
+            'answer' => '60', 'topics' => 'sequences, patterns', 'difficulty' => 3, 'is_published' => true,
+        ]);
+
+        $id = PuzzleGenerationManagement::startLike($dean, $dean->id, $model);
+        $job = PuzzleGenerationManagement::findById($id);
+        $this->assertSame($dean->id, (int)$job['user_id'], 'the new puzzle is for the asker\'s own site');
+        $this->assertSame('Hard · Arithmetic sequences · like "The Skipping Challenge"', $job['requested_focus']);
+
+        $brief = json_decode((string)file_get_contents($this->launched[0]['brief']), true);
+        $this->assertSame(['hard', 'Arithmetic sequences', 'sequences'], [$brief['level'], $brief['topic'], $brief['topic_tag']]);
+        $this->assertSame("Dean's Math Puzzles", $brief['site_title']);
+        $this->assertStringContainsString('Eve skips 12 times on Monday', $brief['like']);
+        $this->assertStringContainsString('# The Skipping Challenge', $brief['like']);
+        $this->assertStringNotContainsString('60', $brief['like'], 'the model\'s answer is not handed over');
+        PuzzleGenerationManagement::cancel($dean, $id);
+
+        // A topic that is not on the asker's grade's list is kept as the model has it.
+        $odd = PuzzleManagement::create($this->eve, $this->eve->id, [
+            'title' => 'Odd one', 'question_markdown' => 'q', 'answer' => '1', 'topics' => 'knights and knaves', 'difficulty' => 1, 'is_published' => true,
+        ]);
+        $id = PuzzleGenerationManagement::startLike($dean, $dean->id, $odd);
+        $brief = json_decode((string)file_get_contents($this->launched[1]['brief']), true);
+        $this->assertSame(['easy', 'knights and knaves', 'knights and knaves'], [$brief['level'], $brief['topic'], $brief['topic_tag']]);
+        PuzzleGenerationManagement::cancel($dean, $id);
+
+        // A draft on someone else's site, or one that is not there, cannot be the model.
+        $draft = PuzzleManagement::create($this->eve, $this->eve->id, ['title' => 'Draft', 'question_markdown' => 'q', 'answer' => '1']);
+        foreach ([$draft, 999999] as $bad) {
+            try {
+                PuzzleGenerationManagement::startLike($dean, $dean->id, $bad);
+                $this->fail('puzzle ' . $bad . ' should not be usable as a model');
+            } catch (InvalidArgumentException $e) {
+                $this->assertCount(2, $this->launched);
+            }
+        }
+        $this->assertGreaterThan(0, PuzzleGenerationManagement::startLike($this->eve, $this->eve->id, $draft), 'its owner may');
+    }
 }

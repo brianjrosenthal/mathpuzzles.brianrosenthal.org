@@ -141,6 +141,24 @@ final class SiteUI {
     }
 
     /**
+     * "Generate another puzzle like this one", under a puzzle: a new puzzle of
+     * the same kind and level is written for the visitor's own site. '' when
+     * they cannot ask for one.
+     */
+    public static function anotherLikeThisHtml(array $puzzle): string {
+        if (!self::viewerCanAskForPuzzles()) {
+            return '';
+        }
+        return '<form method="post" action="/manage/puzzle_generate_eval.php" class="another-like-this">'
+             . '<input type="hidden" name="csrf" value="' . self::h(csrf_token()) . '">'
+             . '<input type="hidden" name="user_id" value="' . (int)current_user()['id'] . '">'
+             . '<input type="hidden" name="like" value="' . (int)$puzzle['id'] . '">'
+             . '<button type="submit">✦ Generate another puzzle like this one</button>'
+             . '<span>It goes on your own site.</span>'
+             . '</form>';
+    }
+
+    /**
      * The signed-in visitor, shown at the end of the navigation: their picture
      * and name, leading to their own site (or to choosing a picture, on their
      * own site). '' when nobody is signed in.

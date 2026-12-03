@@ -16,12 +16,18 @@ $target = ManageUI::targetUser($_POST['user_id'] ?? null);
 $userId = (int)$target['id'];
 
 try {
-    $id = PuzzleGenerationManagement::start(
-        UserContext::getLoggedInUserContext(), $userId,
-        '',      // no free-text wishes: a puzzle is a level and a topic
-        (string)($_POST['level'] ?? PuzzleGenerationManagement::DEFAULT_LEVEL),
-        (string)($_POST['topic'] ?? '')
-    );
+    $likeId = (int)($_POST['like'] ?? 0);
+    if ($likeId > 0) {
+        // "Generate another puzzle like this one", from a puzzle's page.
+        $id = PuzzleGenerationManagement::startLike(UserContext::getLoggedInUserContext(), $userId, $likeId);
+    } else {
+        $id = PuzzleGenerationManagement::start(
+            UserContext::getLoggedInUserContext(), $userId,
+            '',      // no free-text wishes: a puzzle is a level and a topic
+            (string)($_POST['level'] ?? PuzzleGenerationManagement::DEFAULT_LEVEL),
+            (string)($_POST['topic'] ?? '')
+        );
+    }
     header('Location: /manage/puzzle_generate.php?id=' . $id);
 } catch (Throwable $e) {
     // A job already under way is not an error worth a red box: go and wait for it.

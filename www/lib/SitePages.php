@@ -278,6 +278,9 @@ final class SitePages {
         self::open($view, (string)$puzzle['title'], '/puzzles/' . rawurlencode((string)$puzzle['slug']) . '/', $actions);
 
         echo SiteUI::puzzleArticleHtml($puzzle, self::answering($view, $puzzle));
+        if (!empty($puzzle['is_published'])) {
+            echo SiteUI::anotherLikeThisHtml($puzzle);
+        }
         // Visitors move between published puzzles only; a draft has no neighbours.
         $neighbors = $published ? PuzzleManagement::neighbors($puzzle, false) : ['older' => null, 'newer' => null];
         echo SiteUI::olderNewerHtml($neighbors['older'], $neighbors['newer'], $view['base']);

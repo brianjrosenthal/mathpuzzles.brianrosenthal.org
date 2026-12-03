@@ -130,7 +130,7 @@ summary::marker { color: var(--accent); }
 
 @media print {
   body.site { font-size: 12pt; background: white; color: black; }
-  .site-header, .site-footer, .owner-bar, details, .notice, .archive, .older-newer, .badge-draft, .answer-box, .trophies, .trophy-banner, .fireworks, .nav-write, .level-filter { display: none; }
+  .site-header, .site-footer, .owner-bar, details, .notice, .archive, .older-newer, .badge-draft, .answer-box, .trophies, .trophy-banner, .fireworks, .nav-write, .level-filter, .another-like-this { display: none; }
   .site-main { max-width: none; }
   h1 { font-size: 26pt; }
 }
@@ -285,3 +285,9 @@ summary::marker { color: var(--accent); }
 /* ===== All puzzles: the Easy / Medium / Hard filter ===== */
 .level-filter { flex-wrap: wrap; margin-top: -0.4rem; }
 .level-filter span { font-weight: 400; opacity: .7; margin-left: .15em; }
+
+/* ===== "Generate another puzzle like this one", under a puzzle ===== */
+.another-like-this { display: flex; align-items: center; gap: .8rem; flex-wrap: wrap; margin: 1.6rem 0 0; }
+.another-like-this button { font: inherit; font-weight: 700; cursor: pointer; color: var(--ink); background: transparent; border: 2px solid var(--ink); border-radius: .7rem; padding: .5rem 1.1rem; }
+.another-like-this button:hover { color: var(--accent); border-color: var(--accent); }
+.another-like-this span { font-size: .9rem; color: var(--muted); }

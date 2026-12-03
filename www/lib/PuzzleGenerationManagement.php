@@ -305,7 +305,7 @@ final class PuzzleGenerationManagement {
      * child's wish, and the puzzles already there (drafts included, so a draft
      * is not repeated).
      */
-    public static function buildBrief(int $userId, string $focus, string $level = self::DEFAULT_LEVEL, string $topic = ''): array {
+    public static function buildBrief(int $userId, string $focus, string $level = self::DEFAULT_LEVEL, string $topic = '', ?array $like = null): array {
         $site = SiteManagement::findByUserId($userId);
         $owner = UserManagement::findById($userId);
         $grade = UserManagement::gradeOf($owner);
@@ -333,7 +333,7 @@ final class PuzzleGenerationManagement {
                 $recent[] = $md;
             }
         }
-        return [
+        $brief = [
             'site_title' => (string)($site['title'] ?? ''),
             'author' => (string)($owner['first_name'] ?? ''),
             'grade' => $grade,
@@ -344,6 +344,18 @@ final class PuzzleGenerationManagement {
             'earlier' => $earlier,
             'recent' => $recent,
         ];
+        // "Another puzzle like this one": the puzzle to take after. Its answer is
+        // left out; the new puzzle must be worked out afresh, not copied.
+        if ($like !== null) {
+            $likeTopics = PuzzleManagement::topicsOf($like);
+            if ($brief['topic'] === '' && $likeTopics !== []) {
+                // Not one of this grade's listed topics: file the new one where the model is filed.
+                $brief['topic'] = $likeTopics[0];
+                $brief['topic_tag'] = $likeTopics[0];
+            }
+            $brief['like'] = '# ' . $like['title'] . "\n\n" . trim((string)$like['question_markdown']);
+        }
+        return $brief;
     }
 
     /**
@@ -379,7 +391,40 @@ final class PuzzleGenerationManagement {
      * refresh(). Throws InvalidArgumentException with a message fit for the
      * page when the request cannot be accepted.
      */
-    public static function start(?UserContext $ctx, int $userId, string $focus, string $level = self::DEFAULT_LEVEL, string $topic = ''): int {
+    /**
+     * Start writing a puzzle for $userId's site that is like an existing one:
+     * the same kind of problem at the same level, with a new story and new
+     * numbers. The puzzle may be on anyone's site, so long as $ctx can see it.
+     * Returns the job id, as start() does.
+     */
+    public static function startLike(?UserContext $ctx, int $userId, int $puzzleId): int {
+        $puzzle = PuzzleManagement::findById($puzzleId);
+        $visible = $puzzle !== null && $ctx !== null;
+        if ($visible && !ContentAccess::canEdit($ctx, (int)$puzzle['user_id'])) {
+            $site = SiteManagement::findByUserId((int)$puzzle['user_id']);
+            $visible = !empty($puzzle['is_published']) && $site !== null && !empty($site['is_public']);
+        }
+        if (!$visible) {
+            throw new InvalidArgumentException('That puzzle does not exist.');
+        }
+        $level = (string)(array_search((int)$puzzle['difficulty'], self::LEVELS, true) ?: self::DEFAULT_LEVEL);
+        // Its topic, when that is one this user's grade has in its list at this level.
+        $grade = self::gradeForUser($userId);
+        $topic = '';
+        foreach (self::topicsForGrade($grade) as $key => $t) {
+            if (in_array($t['tag'], PuzzleManagement::topicsOf($puzzle), true) && self::topicFitsLevel($key, $level, $grade)) {
+                $topic = $key;
+                break;
+            }
+        }
+        return self::start($ctx, $userId, '', $level, $topic, $puzzle);
+    }
+
+    /**
+     * @param ?array $like a puzzles row to take after (see startLike()); callers
+     *        outside this class leave it out
+     */
+    public static function start(?UserContext $ctx, int $userId, string $focus, string $level = self::DEFAULT_LEVEL, string $topic = '', ?array $like = null): int {
         ContentAccess::assertCanEdit($ctx, $userId);
         if (!self::isEnabled()) {
             throw new InvalidArgumentException('The puzzle writer is not set up on this server.');
@@ -420,15 +465,16 @@ final class PuzzleGenerationManagement {
             'INSERT INTO puzzle_generations (user_id, requested_by_user_id, requested_focus, status, model)
              VALUES (?, ?, ?, ?, ?)'
         );
-        if ($topic === '') {
+        if ($topic === '' && $like === null) {
             $topic = self::pickTopic($userId, $level);
         }
         // requested_focus is what the waiting page shows back: "Medium · Fractions".
         // ($topic stays '' for a grade with no list of topics: the writer chooses.)
-        $asked = mb_substr(ucfirst($level) . ' · ' . ($topics[$topic]['label'] ?? UserManagement::gradeLabel($grade) . ' puzzle') . ($focus !== '' ? ' · ' . $focus : ''), 0, 255);
+        $asked = mb_substr(ucfirst($level) . ' · ' . ($topics[$topic]['label'] ?? UserManagement::gradeLabel($grade) . ' puzzle') . ($focus !== '' ? ' · ' . $focus : '')
+               . ($like !== null ? ' · like "' . $like['title'] . '"' : ''), 0, 255);
         $st->execute([$userId, $ctx->id, $asked, self::STATUS_RUNNING, $model]);
         $id = (int)self::pdo()->lastInsertId();
-        self::log($ctx, 'puzzle_generation.start', ['generation_id' => $id, 'user_id' => $userId, 'grade' => $grade, 'level' => $level, 'topic' => $topic, 'focus' => $focus]);
+        self::log($ctx, 'puzzle_generation.start', ['generation_id' => $id, 'user_id' => $userId, 'grade' => $grade, 'level' => $level, 'topic' => $topic, 'focus' => $focus, 'like_puzzle_id' => $like !== null ? (int)$like['id'] : null]);
 
         try {
             $dir = self::workDir();
@@ -436,7 +482,7 @@ final class PuzzleGenerationManagement {
                 throw new RuntimeException('Cannot create ' . $dir);
             }
             $files = self::jobFiles($id);
-            $brief = json_encode(self::buildBrief($userId, $focus, $level, $topic), JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR);
+            $brief = json_encode(self::buildBrief($userId, $focus, $level, $topic, $like), JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR);
             if (file_put_contents($files['brief'], $brief) === false) {
                 throw new RuntimeException('Cannot write ' . $files['brief']);
             }

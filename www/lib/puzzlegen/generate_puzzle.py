@@ -24,6 +24,8 @@ Briefing (JSON):
     level                'easy' | 'medium' | 'hard' (prompt.md says what each means)
     topic, topic_tag     the topic to write about and the label to file it under
     focus                a wish in the child's own words ('' = none)
+    like                 a puzzle (title and question, as Markdown) to write
+                         another of the same kind as; absent = none
     earlier              [{title, topics, difficulty, teaser}], newest first
     recent               the newest few puzzles in full, as Markdown
 
@@ -379,6 +381,11 @@ def writing_prompt(brief):
     if focus:
         # json.dumps keeps whatever the child typed inside one quoted string.
         text += "The child's wish (their words): %s\n" % json.dumps(focus, ensure_ascii=False)
+    like = str(brief.get("like") or "").strip()
+    if like:
+        text += ("\nThe child asked for another puzzle like this one. Write a new puzzle of the same kind: the same "
+                 "skill, the same number of steps, the same level. Give it a new story, new numbers and a new title; "
+                 "do not reuse its names, its things or its answer.\n\n" + like + "\n")
     earlier = brief.get("earlier") or []
     if earlier:
         text += "\nEarlier puzzles on this site, newest first, as [title, topics, difficulty, teaser]:\n"
