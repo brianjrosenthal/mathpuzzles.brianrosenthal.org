@@ -38,8 +38,8 @@ and compare with the draft's solution; if that finds a mistake the draft is
 revised once and checked again, and a revision that still fails ends the job:
 the puzzle is published without anyone reading it first, so a doubtful one
 is not handed over. The solution exists only for that check. It is dropped
-from the result: the site shows the puzzle and its hint, readers type their
-answer, and the site checks it against `answer`. Claude is given no tools either way, so nothing here can read or
+from the result: the site shows the puzzle alone (there are no hints), readers
+type their answer, and the site checks it against `answer`. Claude is given no tools either way, so nothing here can read or
 change files.
 
 Standard library only; runs on Python 3.8+. Anything printed goes to the
@@ -247,8 +247,8 @@ def parse_draft(text):
 
     headings = [(h.group(1).strip(), h.start(), h.end()) for h in SECTION_RE.finditer(body)]
     names = [h[0].lower() for h in headings]
-    if names not in (["hint", "solution"], ["hint", "solution", "go further"]):
-        raise ValueError("Use exactly the headings ## Hint, ## Solution and optionally ## Go further, in that order.")
+    if names not in (["solution"], ["solution", "go further"]):
+        raise ValueError("Use exactly the headings ## Solution and optionally ## Go further, in that order. There is no ## Hint.")
     parts = [body[:headings[0][1]]]
     for i, (_, _, end) in enumerate(headings):
         nxt = headings[i + 1][1] if i + 1 < len(headings) else len(body)
@@ -262,9 +262,9 @@ def parse_draft(text):
         "difficulty": difficulty,
         "answer": unquote(front.get("answer", "")),
         "question_markdown": parts[0],
-        "hint_markdown": parts[1],
-        "solution_markdown": parts[2],
-        "further_markdown": parts[3],
+        "hint_markdown": "",          # puzzles have no hints; the field stays for the site's table
+        "solution_markdown": parts[1],
+        "further_markdown": parts[2],
     }
 
 
@@ -298,10 +298,10 @@ def problems_with(puzzle, taken_titles, level=DEFAULT_LEVEL, topic_tag=""):
         out.append("Give the answer on an answer: line in the front matter.")
     elif len(answer) > ANSWER_LIMIT or not re.search(r"[^\W_]", answer, re.U):
         out.append("The answer: line must be the bare answer, %d characters at most: a number, a few numbers, or one word." % ANSWER_LIMIT)
-    for field, name in (("question_markdown", "puzzle"), ("hint_markdown", "hint"), ("solution_markdown", "solution")):
+    for field, name in (("question_markdown", "puzzle"), ("solution_markdown", "solution")):
         if not puzzle[field]:
             out.append("The %s is empty." % name)
-    whole = "\n".join(puzzle[f] for f in ("question_markdown", "hint_markdown", "solution_markdown", "further_markdown"))
+    whole = "\n".join(puzzle[f] for f in ("question_markdown", "solution_markdown", "further_markdown"))
     if re.search(r"^#[ \t]", whole, re.M):
         out.append("Do not use a # title heading.")
     if re.search(r"<[a-zA-Z!/][^>\n]*>", whole) or re.search(r"\]\([^)]*\)|https?://", whole):
@@ -326,7 +326,6 @@ def to_markdown(puzzle):
         "answer: " + puzzle["answer"],
         "---", "",
         puzzle["question_markdown"], "",
-        "## Hint", "", puzzle["hint_markdown"], "",
         "## Solution", "", puzzle["solution_markdown"],
     ]
     if puzzle["further_markdown"]:
@@ -382,14 +381,14 @@ def revision_prompt(base_prompt, draft_text, issues, reviewer=False):
 def checking_prompt(puzzle):
     return (
         "This math puzzle for nine- to eleven-year-olds is about to be published, without its solution: "
-        "readers will see only the puzzle and the hint, type their answer, and have it checked by a program "
+        "readers will see only the puzzle, with no hint, type their answer, and have it checked by a program "
         "against the answer: line (it compares the numbers and ignores words around them). "
         "Check the puzzle before it goes out.\n\n"
         "First solve the puzzle yourself from its text alone, carefully, as if you had not seen the solution; "
         "list cases where that is the sure way. Then compare with the solution given.\n\n"
         "Report a problem only if you are confident of one of these: the stated answer is wrong; there is more "
         "than one answer and the puzzle asks for a single one; the puzzle cannot be solved from what it says; "
-        "a step or number in the solution's explanation is wrong; the hint gives the answer away; "
+        "a step or number in the solution's explanation is wrong; "
         "the answer: line is not the answer the puzzle asks for, or a reader with the right answer could "
         "reasonably type something that does not contain exactly those numbers (or that word). "
         "Matters of style are not problems.\n\n"
