@@ -58,6 +58,7 @@ The server is laid out like the other sites:
 | `~/scarsdalemath.com/` | The web root DreamHost serves, rebuilt from `www/` on every deploy. Never edit it by hand. |
 | `~/scarsdalemath.com.old/` | The web root as it was before the last deploy. |
 | `~/deploy/scarsdalemath.com.deploy.log` | Webhook and deploy output. |
+| `~/deploy/scarsdalemath.com.jobs/` | "Write me a puzzle" job files and logs; `logs/puzzlegen` in the web root is a link to it. |
 
 `deploy/scarsdalemath.com.sh` does the whole deploy: it makes the clone mirror
 GitHub exactly (anything edited or added in the clone by hand is discarded,
@@ -192,9 +193,20 @@ about half that. Each job's log line records the tokens used, and the
 Console's usage page shows the spend. The daily limit caps a site at 30
 requests a day.
 
-**When it fails**, the page says so in a sentence, and the details are in
-`~/scarsdalemath.com/logs/puzzlegen/job-N.log` (and in Admin → Activity Log
-as `puzzle_generation.fail`):
+**When something goes wrong.** Admin → Puzzle requests lists the most recent
+requests on every site: who asked, for what, how long it took and how it
+ended, with the log of any that failed or is still being written, and a
+Cancel button for one that is stuck. The same logs are files on the server,
+outside the web directory so that a deploy cannot disturb a puzzle being
+written:
+
+```bash
+ls -lt ~/deploy/scarsdalemath.com.jobs/
+tail -50 ~/deploy/scarsdalemath.com.jobs/job-N.log
+```
+
+A log is deleted when its puzzle is published and kept when it fails. What
+the page tells the child:
 
 - *"could not be started"* — PHP could not run Python in the background.
   Check `PYTHON_BIN`, and that `python3 lib/puzzlegen/generate_puzzle.py --help`
@@ -202,6 +214,9 @@ as `puzzle_generation.fail`):
 - *"API key was not accepted"* — the key is wrong or revoked.
 - *"could not be reached"* — the log has the API's reply (out of credit, a
   model name that does not exist, the service being busy).
+- *"stopped before it finished"* — the script's process died twice. A request
+  whose process dies is started again once by itself; this is the second time.
+- *"took too long"* — no result after ten minutes.
 
 Leaving `ANTHROPIC_API_KEY` empty hides the button.
 
