@@ -62,8 +62,9 @@ No framework and no build step. The app is modelled on kidsthatteach.org
   person is in one team at a time. The team leaderboard, linked from the
   leaderboard, ranks teams by their members' points added together
   (`lib/TeamManagement.php`).
-- **My look.** Everyone picks one of ten pictures (five monsters, five
-  unicorns, drawn in `lib/Avatars.php`) and a colour scheme for their site; a
+- **My look.** Everyone picks one of twenty pictures (ten monsters and ten
+  unicorns in many colours, the unicorns with white, golden, caramel,
+  chestnut, brown and black coats; drawn in `lib/Avatars.php`) and a colour scheme for their site; a
   first sign-in goes there before anything else. The login form shows the
   pictures to pick from.
 - **On your own site.** The signed-in owner sees a dark bar on their own
