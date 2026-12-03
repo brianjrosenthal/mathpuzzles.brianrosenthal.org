@@ -476,8 +476,18 @@ def main():
     ap.add_argument("--out", required=True)
     ap.add_argument("--claude", default="", help="the claude command, used when ANTHROPIC_API_KEY is not set")
     ap.add_argument("--model", default="")
-    ap.add_argument("--timeout", type=int, default=300, help="seconds allowed for each call to Claude")
+    ap.add_argument("--timeout", type=int, default=240, help="seconds allowed for each call to Claude")
     args = ap.parse_args()
+
+    # Tell PHP which process this is, so it can see at once if the job dies
+    # (PuzzleGenerationManagement::refresh) instead of waiting for it forever.
+    pid_path = args.out[:-len(".result.json")] + ".pid" if args.out.endswith(".result.json") else args.out + ".pid"
+    try:
+        with open(pid_path, "w") as f:
+            f.write(str(os.getpid()))
+    except OSError:
+        pass
+    log("started, process %d" % os.getpid())
 
     api_key = os.environ.get("ANTHROPIC_API_KEY", "").strip()
     effort = {"now": API_EFFORT[DEFAULT_LEVEL]}    # set from the briefing's level once it is read

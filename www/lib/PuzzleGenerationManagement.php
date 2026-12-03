@@ -76,7 +76,11 @@ final class PuzzleGenerationManagement {
         'cryptarithms'  => ['label' => 'Cryptarithms',              'tag' => 'cryptarithms'],
     ];
     /** A job with no result after this many seconds is given up on. */
-    public const STALE_AFTER_SECONDS = 1200;
+    public const STALE_AFTER_SECONDS = 600;
+    /** How many times a job is started in all: once, and again if its process dies. */
+    public const MAX_ATTEMPTS = 2;
+    /** A job whose process is gone is left this long before being restarted, in case its result is still arriving. */
+    private const DEAD_GRACE_SECONDS = 10;
     /** How many of the site's newest puzzles the briefing quotes in full. */
     private const RECENT_IN_FULL = 3;
 
@@ -115,7 +119,13 @@ final class PuzzleGenerationManagement {
 
     public static function workDir(): string {
         $dir = self::$workDirForTesting ?? (string)self::config('PUZZLEGEN_WORK_DIR', '');
-        return rtrim($dir !== '' ? $dir : __DIR__ . '/../logs/puzzlegen', '/');
+        $dir = $dir !== '' ? $dir : __DIR__ . '/../logs/puzzlegen';
+        // On the server logs/puzzlegen is a link to a directory outside the web
+        // root (deploy/scarsdalemath.com.sh), so a deploy, which replaces the
+        // web root, cannot pull the files out from under a running job. Use
+        // the real path, which stays the same from one deploy to the next.
+        $real = realpath($dir);
+        return rtrim($real !== false ? $real : $dir, '/');
     }
 
     /** For unit tests: run $launcher($job) instead of starting Python, and keep job files in $workDir. */
@@ -124,10 +134,58 @@ final class PuzzleGenerationManagement {
         self::$workDirForTesting = $workDir;
     }
 
-    /** @return array{brief:string,result:string,log:string} */
+    /**
+     * A job's files: the briefing PHP writes, the result and process id the
+     * script writes, its log, and a count of how many times it was started.
+     * @return array{brief:string,result:string,log:string,pid:string,attempt:string}
+     */
     public static function jobFiles(int $id): array {
         $base = self::workDir() . '/job-' . $id;
-        return ['brief' => $base . '.brief.json', 'result' => $base . '.result.json', 'log' => $base . '.log'];
+        return ['brief' => $base . '.brief.json', 'result' => $base . '.result.json', 'log' => $base . '.log',
+                'pid' => $base . '.pid', 'attempt' => $base . '.attempt'];
+    }
+
+    /**
+     * Whether a job's script is still running: 'alive', 'dead' (it said which
+     * process it was and that process is gone) or 'unknown' (it has not said).
+     */
+    private static function processState(array $files): string {
+        $pid = (int)@file_get_contents($files['pid']);
+        if ($pid <= 1) {
+            return 'unknown';
+        }
+        if (function_exists('posix_kill')) {
+            if (!@posix_kill($pid, 0)) {
+                return 'dead';
+            }
+        } elseif (!is_dir('/proc/' . $pid)) {
+            return is_dir('/proc') ? 'dead' : 'unknown';
+        }
+        // The number may have been given to some other program since.
+        $cmdline = @file_get_contents('/proc/' . $pid . '/cmdline');
+        return ($cmdline !== false && $cmdline !== '' && strpos($cmdline, 'generate_puzzle') === false) ? 'dead' : 'alive';
+    }
+
+    /** The end of a job's log, for the admin's list of requests; '' when it has none (it succeeded, or is long gone). */
+    public static function logTail(int $id, int $maxBytes = 6000): string {
+        $path = self::jobFiles($id)['log'];
+        if (!is_file($path)) {
+            return '';
+        }
+        $text = (string)@file_get_contents($path, false, null, max(0, (int)filesize($path) - $maxBytes));
+        // The log quotes what the API said; never show a key if one ever got in.
+        return (string)preg_replace('/sk-ant-[A-Za-z0-9_-]+/', 'sk-ant-…', $text);
+    }
+
+    /** The most recent requests on every site, newest first, for the admin's list. */
+    public static function listRecent(int $limit = 60): array {
+        $st = self::pdo()->prepare(
+            'SELECT g.*, u.first_name, TIMESTAMPDIFF(SECOND, g.created_at, COALESCE(g.finished_at, NOW())) AS seconds
+             FROM puzzle_generations g JOIN users u ON u.id = g.user_id
+             ORDER BY g.id DESC LIMIT ' . max(1, min(500, $limit))
+        );
+        $st->execute();
+        return $st->fetchAll();
     }
 
     // ---- lookups --------------------------------------------------------------
@@ -348,6 +406,8 @@ final class PuzzleGenerationManagement {
         if (!is_file($files['result'])) {
             if ((int)$job['age_seconds'] > self::STALE_AFTER_SECONDS) {
                 self::finish($ctx, $id, self::STATUS_FAILED, null, 'The puzzle writer took too long. Please try again.', 'no result file');
+            } elseif ((int)$job['age_seconds'] > self::DEAD_GRACE_SECONDS && self::processState($files) === 'dead') {
+                self::restartOrGiveUp($ctx, $job, $files);
             }
             return self::findById($id);
         }
@@ -391,6 +451,65 @@ final class PuzzleGenerationManagement {
     }
 
     /**
+     * A job's script has died without leaving a result (the server killed it,
+     * say). Start it again, quietly, if it has not been started MAX_ATTEMPTS
+     * times already; otherwise fail the job so its owner can ask again.
+     */
+    private static function restartOrGiveUp(?UserContext $ctx, array $job, array $files): void {
+        $id = (int)$job['id'];
+        // One poll at a time decides: the waiting page and another tab may both be asking.
+        $lock = @fopen($files['attempt'], 'c+');
+        if ($lock === false || !flock($lock, LOCK_EX | LOCK_NB)) {
+            return;
+        }
+        try {
+            if (is_file($files['result']) || self::processState($files) !== 'dead') {
+                return;                                   // it finished, or someone restarted it, while we waited
+            }
+            $attempts = max(1, (int)stream_get_contents($lock));
+            if ($attempts >= self::MAX_ATTEMPTS || !is_file($files['brief'])) {
+                self::finish($ctx, $id, self::STATUS_FAILED, null, 'The puzzle writer stopped before it finished. Please try again.', 'process died, attempt ' . $attempts);
+                return;
+            }
+            ftruncate($lock, 0);
+            rewind($lock);
+            fwrite($lock, (string)($attempts + 1));
+            fflush($lock);
+            @unlink($files['pid']);
+            @file_put_contents($files['log'], date('H:i:s') . " the process died; starting again (attempt " . ($attempts + 1) . ")\n", FILE_APPEND);
+            self::log($ctx, 'puzzle_generation.restart', ['generation_id' => $id, 'attempt' => $attempts + 1]);
+            self::launch(['id' => $id, 'model' => (string)$job['model']] + $files);
+        } catch (\Throwable $e) {
+            self::finish($ctx, $id, self::STATUS_FAILED, null, 'The puzzle writer stopped before it finished. Please try again.', 'restart failed: ' . $e->getMessage());
+        } finally {
+            flock($lock, LOCK_UN);
+            fclose($lock);
+        }
+    }
+
+    /**
+     * Give up on a job that is still being written: its process is stopped and
+     * the job is marked failed, so its owner can ask for another at once. The
+     * owner or an admin may do it. Nothing happens to a job already finished.
+     */
+    public static function cancel(?UserContext $ctx, int $id): void {
+        $job = self::findById($id);
+        if ($job === null) {
+            throw new RuntimeException('That puzzle request does not exist.');
+        }
+        ContentAccess::assertCanEdit($ctx, (int)$job['user_id']);
+        if ($job['status'] !== self::STATUS_RUNNING) {
+            return;
+        }
+        $files = self::jobFiles($id);
+        $pid = (int)@file_get_contents($files['pid']);
+        if ($pid > 1 && self::processState($files) === 'alive' && function_exists('posix_kill')) {
+            @posix_kill($pid, 15);
+        }
+        self::finish($ctx, $id, self::STATUS_FAILED, null, 'This puzzle was cancelled.', 'cancelled by user ' . ($ctx ? $ctx->id : 0));
+    }
+
+    /**
      * Close a job. $message is shown to the child (the reason for a failure,
      * empty otherwise); $detail only goes to the activity log.
      */
@@ -406,6 +525,8 @@ final class PuzzleGenerationManagement {
         $files = self::jobFiles($id);
         @unlink($files['brief']);
         @unlink($files['result']);
+        @unlink($files['pid']);
+        @unlink($files['attempt']);
         if ($status === self::STATUS_DONE) {
             @unlink($files['log']);
         }
@@ -460,8 +581,12 @@ final class PuzzleGenerationManagement {
         $fallback = '{"ok":false,"error":"The puzzle writer could not be started. Please tell an admin."}';
         $inner = implode(' ', array_map('escapeshellarg', $args))
                . '; [ -f ' . escapeshellarg($job['result']) . ' ] || printf %s ' . escapeshellarg($fallback) . ' > ' . escapeshellarg($job['result']);
-        // nohup + & so the script outlives this request; the shell returns immediately.
-        $cmd = 'nohup sh -c ' . escapeshellarg($inner) . ' > ' . escapeshellarg($job['log']) . ' 2>&1 < /dev/null &';
+        // nohup + & so the script outlives this request; the shell returns
+        // immediately. setsid, where there is one, gives it a session of its
+        // own, so a signal sent to the web server's process group passes it by.
+        // The log is appended to: a restarted job continues the same file.
+        $setsid = is_executable('/usr/bin/setsid') ? '/usr/bin/setsid ' : '';
+        $cmd = 'nohup ' . $setsid . 'sh -c ' . escapeshellarg($inner) . ' >> ' . escapeshellarg($job['log']) . ' 2>&1 < /dev/null &';
         $proc = proc_open($cmd, [0 => ['file', '/dev/null', 'r'], 1 => ['file', '/dev/null', 'w'], 2 => ['file', '/dev/null', 'w']],
             $pipes, self::workDir(), self::childEnvironment($claude));
         if (!is_resource($proc)) {

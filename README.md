@@ -27,10 +27,13 @@ No framework and no build step. The app is modelled on kidsthatteach.org
   whoever is picked.
 - **Accounts.** Only an admin creates accounts (Admin → Users). The child gets
   an activation email, sets a password, and already has a site at `/{name}/`.
-- **Puzzles.** A puzzle has a title, the question, and optionally a hint, a
-  solution, a "go further" follow-up, up to three topics, a 1–3 star
-  difficulty and a teaser. All text is Markdown. A puzzle is a draft (visible
-  only to its author and admins) until it is published.
+- **Puzzles.** Every puzzle is written by Claude ("Write me a puzzle",
+  below); there is no form for writing one by hand. A puzzle has a title, the
+  question, an answer to check against, up to three topics, a level (Easy,
+  Medium or Hard) and sometimes a "go further" follow-up. There are no hints.
+  Its owner can take it down or delete it; only an admin can change what it
+  says, to repair one. Admin → Clean up puzzles deletes any that were written
+  or edited by hand before these rules.
 - **Answering puzzles.** A puzzle with an answer gets a "Your answer" box.
   What the reader types is checked on the server (`lib/AnswerChecker.php`): the
   numbers are compared as exact fractions, so `8`, `8 penguins` and `eight`
@@ -55,17 +58,18 @@ No framework and no build step. The app is modelled on kidsthatteach.org
   unicorns, drawn in `lib/Avatars.php`) and a colour scheme for their site; a
   first sign-in goes there before anything else. The login form shows the
   pictures to pick from.
-- **Editing in place.** The signed-in owner sees a dark bar on their own site
-  with New puzzle / Edit / Publish / Delete for the page they are on.
+- **On your own site.** The signed-in owner sees a dark bar on their own
+  site with Unpublish and Delete for the puzzle they are on (an admin also
+  gets Edit).
 - **Write me a puzzle.** A form on My Puzzles: how hard (Easy, Medium or
   Hard; Medium to start with), about what (a list of topics, or "Surprise
-  me") and an optional wish ("about pizza"). Easy is a standard one-step
+  me"). Easy is a standard one-step
   problem, Medium takes two or more steps, Hard is a real puzzle; the topics
   and what each level means are in `www/lib/puzzlegen/prompt.md`. PHP starts
   `www/lib/puzzlegen/generate_puzzle.py` in the background, which calls the
   Claude API once to write the puzzle and again to solve it from scratch and
-  check it. It is then published on the child's site, with a hint and an
-  answer box, and the child lands on its page. Off unless `ANTHROPIC_API_KEY`
+  check it. It is then published on the child's site, with an answer
+  box and no hint, and the child lands on its page. Off unless `ANTHROPIC_API_KEY`
   is set in `config.local.php` (or, on a laptop, `CLAUDE_BIN`, which uses the
   logged-in `claude` command instead).
 - **Subdomains.** Every site is also `{name}.scarsdalemath.com`, through a

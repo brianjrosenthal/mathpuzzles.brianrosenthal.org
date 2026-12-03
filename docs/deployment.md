@@ -158,7 +158,7 @@ sees the owner bar on their own subdomain.
 The button starts `lib/puzzlegen/generate_puzzle.py` in the background. It
 calls the Claude API to write a puzzle, then calls it again to solve the
 puzzle from scratch and check the answer. The puzzle is then **published** on
-the child's site, with a hint and no solution, and the child is taken to its
+the child's site, with no hint and no solution, and the child is taken to its
 page. They can edit it or unpublish it afterwards like any other puzzle.
 
 Because nobody reads the puzzle before it is live, a puzzle that fails the
@@ -289,7 +289,7 @@ If the webhook misbehaves:
 - Sign in on the main site, open Eve's subdomain: the dark owner bar appears
   with *+ New puzzle*.
 - Save a draft: another signed-in user gets a 404 for it until it is published.
-- *Write me a puzzle* publishes a puzzle with a hint and no solution.
+- *Write me a puzzle* publishes a puzzle with an answer box, no hint and no solution.
 
 ## A self-managed server instead
 
