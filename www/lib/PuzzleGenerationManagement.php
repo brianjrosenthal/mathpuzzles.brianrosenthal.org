@@ -575,12 +575,14 @@ final class PuzzleGenerationManagement {
             $args[] = '--model';
             $args[] = $job['model'];
         }
-        // If the script dies without a result (Python missing, a crash before
-        // it starts), leave one saying so, so the job fails now and not after
-        // STALE_AFTER_SECONDS.
+        // If the script ends without a result because it could not run at all
+        // (Python missing, a crash before it starts), leave one saying so, so
+        // the job fails now. Not when it was killed by a signal (exit status
+        // above 128): then nothing is written, refresh() sees a dead process
+        // with no result, and starts the job again.
         $fallback = '{"ok":false,"error":"The puzzle writer could not be started. Please tell an admin."}';
         $inner = implode(' ', array_map('escapeshellarg', $args))
-               . '; [ -f ' . escapeshellarg($job['result']) . ' ] || printf %s ' . escapeshellarg($fallback) . ' > ' . escapeshellarg($job['result']);
+               . '; rc=$?; [ -f ' . escapeshellarg($job['result']) . ' ] || [ "$rc" -gt 128 ] || printf %s ' . escapeshellarg($fallback) . ' > ' . escapeshellarg($job['result']);
         // nohup + & so the script outlives this request; the shell returns
         // immediately. setsid, where there is one, gives it a session of its
         // own, so a signal sent to the web server's process group passes it by.

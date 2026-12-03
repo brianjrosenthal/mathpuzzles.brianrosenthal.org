@@ -15,7 +15,7 @@ require_once __DIR__ . '/ActivityLog.php';
  * own site included (most children start by solving the puzzles written for
  * their own site, and that is real work: they have not seen the answer).
  *
- *   - solving a puzzle, on any site: 10, 50 or 200 for an easy, medium or hard
+ *   - solving a puzzle, on any site: 30, 50 or 70 for an easy, medium or hard
  *     one, once per puzzle;
  *   - someone else solving one of your puzzles: 5 for you, once per solver
  *     per puzzle.
@@ -29,7 +29,7 @@ require_once __DIR__ . '/ActivityLog.php';
 final class LeaderboardManagement {
 
     /** Points for solving a puzzle, by its difficulty (1-3 stars). */
-    public const SOLVE_POINTS = [1 => 10, 2 => 50, 3 => 200];
+    public const SOLVE_POINTS = [1 => 30, 2 => 50, 3 => 70];
     /** Points to a puzzle's author each time someone else solves it. */
     public const AUTHOR_POINTS = 5;
 

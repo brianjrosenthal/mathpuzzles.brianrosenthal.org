@@ -51,21 +51,21 @@ final class LeaderboardManagementTest extends TestCase
         $hard = $this->puzzle($this->eve, 'Hard', 3);
         $deans = $this->puzzle($this->dean, 'Deans', 2);
 
-        PuzzleAnswerManagement::submit($this->dean, $easy, '1');     // Dean +10, Eve +5
-        PuzzleAnswerManagement::submit($this->dean, $hard, '1');     // Dean +200, Eve +5
+        PuzzleAnswerManagement::submit($this->dean, $easy, '1');     // Dean +30, Eve +5
+        PuzzleAnswerManagement::submit($this->dean, $hard, '1');     // Dean +70, Eve +5
         PuzzleAnswerManagement::submit($this->dean, $hard, 'one');   // again: nothing more
         PuzzleAnswerManagement::submit($this->dean, $hard, '7');     // a wrong try: nothing
         PuzzleAnswerManagement::submit($this->dean, $deans, '1');    // his own puzzle: Dean +50, no author bonus
         PuzzleAnswerManagement::submit($this->nia, $deans, '1');     // Nia +50, Dean +5
         PuzzleAnswerManagement::submit($this->nia, $easy, '2');      // wrong: nothing
-        PuzzleAnswerManagement::submit($this->eve, $easy, '1');      // her own: Eve +10
+        PuzzleAnswerManagement::submit($this->eve, $easy, '1');      // her own: Eve +30
 
         $board = $this->board();
-        $this->assertSame(265, $board['Dean']['points'], '10 + 200 + 50 for his own + 5 from Nia');
+        $this->assertSame(155, $board['Dean']['points'], '30 + 70 + 50 for his own + 5 from Nia');
         $this->assertSame(3, $board['Dean']['solved'], 'his own puzzle counts as solved');
         $this->assertSame(1, $board['Dean']['solved_by_others'], 'solving your own is not being solved by someone else');
         $this->assertSame(50, $board['Nia']['points']);
-        $this->assertSame(20, $board['Eve']['points'], '10 for her own + 5 + 5 from Dean');
+        $this->assertSame(40, $board['Eve']['points'], '30 for her own + 5 + 5 from Dean');
         $this->assertSame(2, $board['Eve']['solved_by_others']);
 
         $this->assertSame(['Dean', 'Nia', 'Eve'], array_column(LeaderboardManagement::standings(), 'first_name'));
@@ -79,7 +79,7 @@ final class LeaderboardManagementTest extends TestCase
         $b = $this->puzzle($this->eve, 'B', 2);
         PuzzleAnswerManagement::submit($this->eve, $a, '1');
         PuzzleAnswerManagement::submit($this->eve, $b, '1');
-        $this->assertSame(60, $this->board()['Eve']['points']);
+        $this->assertSame(80, $this->board()['Eve']['points']);
         $this->assertSame(2, $this->board()['Eve']['solved']);
     }
 
@@ -96,11 +96,11 @@ final class LeaderboardManagementTest extends TestCase
         $this->assertSame([0, 0, 0], array_column(LeaderboardManagement::standings(), 'points'));
     }
 
-    public function testAPuzzleIsWorthTenFiftyOrTwoHundredPoints(): void
+    public function testAPuzzleIsWorthThirtyFiftyOrSeventyPoints(): void
     {
-        $this->assertSame(10, LeaderboardManagement::pointsFor(['difficulty' => 1]));
+        $this->assertSame(30, LeaderboardManagement::pointsFor(['difficulty' => 1]));
         $this->assertSame(50, LeaderboardManagement::pointsFor(['difficulty' => 2]));
-        $this->assertSame(200, LeaderboardManagement::pointsFor(['difficulty' => 3]));
+        $this->assertSame(70, LeaderboardManagement::pointsFor(['difficulty' => 3]));
     }
 
     public function testZeroingThePointsStartsANewRoundWithoutDeletingAnything(): void
@@ -136,7 +136,7 @@ final class LeaderboardManagementTest extends TestCase
         PuzzleAnswerManagement::submit($this->dean, $new, '1');
         PuzzleAnswerManagement::submit($this->nia, $old, '1');      // Nia had never solved the old one: it counts for her
         $board = $this->board();
-        $this->assertSame(200, $board['Dean']['points']);
+        $this->assertSame(70, $board['Dean']['points']);
         $this->assertSame(50, $board['Nia']['points']);
         $this->assertSame(10, $board['Eve']['points'], '5 for each of the two new solves of her puzzles');
     }
@@ -148,7 +148,7 @@ final class LeaderboardManagementTest extends TestCase
         TeamManagement::setTeamForUser($admin, $this->dean->id, $red);
         PuzzleAnswerManagement::submit($this->dean, $this->puzzle($this->eve, 'P', 3), '1');
         pdo()->exec('UPDATE puzzle_answers SET created_at = NOW() - INTERVAL 1 DAY');
-        $this->assertSame(200, TeamManagement::standings()[0]['points']);
+        $this->assertSame(70, TeamManagement::standings()[0]['points']);
 
         LeaderboardManagement::resetPoints($admin);
         $this->assertSame(0, TeamManagement::standings()[0]['points']);

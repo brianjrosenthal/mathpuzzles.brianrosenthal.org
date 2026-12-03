@@ -121,28 +121,37 @@ final class TeamManagementTest extends TestCase
         TeamManagement::setTeamForUser($this->admin, $this->nia->id, $blue);
         TeamManagement::setTeamForUser($this->admin, $this->admin->id, $blue);    // no site, so no points to bring
 
-        $this->solve($this->eve, $this->eve, 1);      // Eve 10 (her own)
+        $this->solve($this->eve, $this->eve, 1);      // Eve 30 (her own)
         $this->solve($this->dean, $this->eve, 2);     // Dean 50, Eve +5
-        $this->solve($this->nia, $this->dean, 3);     // Nia 200, Dean +5
+        $this->solve($this->nia, $this->dean, 3);     // Nia 70, Dean +5
 
         $individual = array_column(LeaderboardManagement::standings(), 'points', 'first_name');
-        $this->assertSame(['Nia' => 200, 'Dean' => 55, 'Eve' => 15], $individual);
+        $this->assertSame(['Nia' => 70, 'Dean' => 55, 'Eve' => 35], $individual);
 
         $board = TeamManagement::standings();
-        $this->assertSame(['Blue', 'Red', 'Empty'], array_column($board, 'name'));
-        $this->assertSame([200, 70, 0], array_column($board, 'points'));
+        $this->assertSame(['Red', 'Blue', 'Empty'], array_column($board, 'name'));
+        $this->assertSame([90, 70, 0], array_column($board, 'points'));
         $this->assertSame([1, 2, 3], array_column($board, 'rank'));
-        $this->assertSame(['Dean' => 55, 'Eve' => 15], array_column($board[1]['members'], 'points', 'first_name'), 'best member first');
-        $this->assertSame(['Nia' => 200, 'Admin' => 0], array_column($board[0]['members'], 'points', 'first_name'));
+        $this->assertSame(['Dean' => 55, 'Eve' => 35], array_column($board[0]['members'], 'points', 'first_name'), 'best member first');
+        $this->assertSame(['Nia' => 70, 'Admin' => 0], array_column($board[1]['members'], 'points', 'first_name'));
         $this->assertSame([], $board[2]['members']);
-        $this->assertSame(2, $board[1]['solved']);
+        $this->assertSame(2, $board[0]['solved']);
 
-        // Moving someone moves their points with them; two teams level on points share a rank.
+        // Moving someone moves their points with them.
         TeamManagement::setTeamForUser($this->admin, $this->nia->id, $empty);
         $board = array_column(TeamManagement::standings(), null, 'name');
-        $this->assertSame(200, $board['Empty']['points']);
+        $this->assertSame(70, $board['Empty']['points']);
         $this->assertSame(0, $board['Blue']['points']);
-        $this->assertSame(1, $board['Empty']['rank']);
-        $this->assertSame(2, $board['Red']['rank']);
+        $this->assertSame(2, $board['Empty']['rank']);
+        $this->assertSame(1, $board['Red']['rank']);
+
+        // Two teams level on points share a rank.
+        TeamManagement::setTeamForUser($this->admin, $this->eve->id, $blue);
+        TeamManagement::setTeamForUser($this->admin, $this->dean->id, null);
+        $board = array_column(TeamManagement::standings(), null, 'name');
+        $this->assertSame([35, 0], [$board['Blue']['points'], $board['Red']['points']]);
+        TeamManagement::setTeamForUser($this->admin, $this->nia->id, null);
+        TeamManagement::setTeamForUser($this->admin, $this->eve->id, null);
+        $this->assertSame([1, 1, 1], array_column(TeamManagement::standings(), 'rank'), 'all on zero');
     }
 }
