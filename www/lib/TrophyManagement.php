@@ -130,6 +130,21 @@ final class TrophyManagement {
         return $new;
     }
 
+    /** Take every trophy away from everyone. Admins only; for starting over (admin/reset.php). */
+    public static function deleteAll(?UserContext $ctx): int {
+        if (!$ctx || !$ctx->admin) {
+            throw new RuntimeException('Admins only');
+        }
+        $count = (int)self::pdo()->query('SELECT COUNT(*) FROM user_trophies')->fetchColumn();
+        self::pdo()->exec('DELETE FROM user_trophies');
+        try {
+            ActivityLog::log($ctx, 'trophy.delete_all', ['count' => $count]);
+        } catch (\Throwable $e) {
+            // Best-effort logging; never disrupt the main flow.
+        }
+        return $count;
+    }
+
     /**
      * award(), and when the trophies went to the person at the keyboard,
      * remember them so the next page they see can celebrate (takeFlash()).

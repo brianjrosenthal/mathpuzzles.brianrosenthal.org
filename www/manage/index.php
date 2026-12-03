@@ -40,7 +40,7 @@ header_html($isMe ? 'My Puzzles' : $target['first_name'] . "'s puzzles");
   <div class="page-head">
     <h2><?=h($site['title'])?></h2>
     <div class="actions">
-      <a class="button primary" href="/manage/puzzle_add.php?user_id=<?= $userId ?>">+ New puzzle</a>
+      <a class="button primary" href="#write-me-a-puzzle">&#10022; Write me a puzzle</a>
       <a class="button" href="<?=h(SiteResolver::publicHomeUrl($site))?>">View site</a>
       <a class="button" href="/manage/site_settings.php?site_id=<?= (int)$site['id'] ?>">Site settings</a>
     </div>

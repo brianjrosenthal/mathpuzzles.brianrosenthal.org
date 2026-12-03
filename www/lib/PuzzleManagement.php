@@ -10,7 +10,11 @@ require_once __DIR__ . '/AnswerChecker.php';
 require_once __DIR__ . '/TrophyManagement.php';
 
 /**
- * Puzzles: the posts of a child's site. Each has a question and, optionally,
+ * Puzzles: the posts of a child's site. Puzzles are written by Claude
+ * ("Write me a puzzle", PuzzleGenerationManagement); there is no form for
+ * writing one by hand. The owner can publish, unpublish and delete theirs;
+ * only an admin can change what a puzzle says (update()), to repair one.
+ * Each has a question and, optionally,
  * a hint, a solution and a "go further" follow-up, plus a teaser, up to three
  * topics and a 1-3 star difficulty. A puzzle with an answer can be answered
  * on the site: readers type theirs and it is checked (AnswerChecker). All SQL for the puzzles table lives here.
@@ -162,14 +166,28 @@ final class PuzzleManagement {
         return $id;
     }
 
-    /** Update the fields present in $data; the rest keep their values. */
+    /** True when $ctx may change what a puzzle says: admins only. */
+    public static function canRewrite(?UserContext $ctx): bool {
+        return $ctx !== null && $ctx->admin;
+    }
+
+    /**
+     * Update the fields present in $data; the rest keep their values. Admins
+     * only: a puzzle's words, answer and level are Claude's, and its owner
+     * cannot change them (that would also let them set its points).
+     */
     public static function update(?UserContext $ctx, int $id, array $data): void {
         $puzzle = self::findById($id);
         if (!$puzzle) {
             throw new RuntimeException('Puzzle not found.');
         }
         $userId = (int)$puzzle['user_id'];
-        ContentAccess::assertCanEdit($ctx, $userId);
+        if (!$ctx) {
+            throw new RuntimeException('Login required');
+        }
+        if (!self::canRewrite($ctx)) {
+            throw new RuntimeException('Only an admin can change a puzzle.');
+        }
         $row = self::validate($userId, $data + $puzzle, $id);
 
         $st = self::pdo()->prepare(
@@ -211,6 +229,24 @@ final class PuzzleManagement {
         if ($published) {
             TrophyManagement::awardAndRemember($ctx, (int)$puzzle['user_id']);
         }
+    }
+
+    /**
+     * Delete every puzzle on every site, and with them the answers people
+     * gave (by foreign key) and the records of "Write me a puzzle" requests.
+     * Accounts, sites and teams are not touched. Admins only; for starting
+     * the whole thing over (admin/reset.php). Returns how many puzzles went.
+     */
+    public static function deleteAll(?UserContext $ctx): int {
+        if (!$ctx || !$ctx->admin) {
+            throw new RuntimeException('Admins only');
+        }
+        $count = (int)self::pdo()->query('SELECT COUNT(*) FROM puzzles')->fetchColumn();
+        self::pdo()->exec('DELETE FROM puzzle_generations');
+        self::pdo()->exec('DELETE FROM puzzle_answers');
+        self::pdo()->exec('DELETE FROM puzzles');
+        self::log('puzzle.delete_all', ['count' => $count]);
+        return $count;
     }
 
     public static function delete(?UserContext $ctx, int $id): void {

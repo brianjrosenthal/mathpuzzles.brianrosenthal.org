@@ -39,7 +39,7 @@ header_html('Writing a puzzle');
   <p class="generate-spinner" id="generate-spinner" aria-hidden="true" <?= $failed ? 'hidden' : '' ?>>&#10022;</p>
   <div class="actions" id="generate-actions" <?= $failed ? '' : 'hidden' ?>>
     <a class="button primary" href="<?=h(ManageUI::dashboardUrl($userId))?>">Back to my puzzles</a>
-    <a class="button" href="/manage/puzzle_add.php?user_id=<?= $userId ?>">Write one myself</a>
+    <a class="button" href="<?=h(ManageUI::dashboardUrl($userId))?>#write-me-a-puzzle">Try again</a>
   </div>
   <noscript><p class="small"><a href="">Check again</a></p></noscript>
 </div>

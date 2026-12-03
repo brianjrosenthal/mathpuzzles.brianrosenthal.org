@@ -1,5 +1,6 @@
 <?php
-// Puzzle editor: every part of the puzzle, its URL name and publish state.
+// Puzzle editor, for admins only: a puzzle is written by Claude, and this is
+// for repairing one. Its question, answer, level, URL name and publish state.
 // The form evaluates to puzzle_edit_eval.php; publishing and deleting post to
 // puzzle_publish_eval.php and puzzle_delete_eval.php.
 require_once __DIR__ . '/../partials.php';
@@ -15,9 +16,10 @@ if (!$puzzle) {
     exit;
 }
 $userId = (int)$puzzle['user_id'];
-if (!ContentAccess::canEdit(UserContext::getLoggedInUserContext(), $userId)) {
-    http_response_code(403);
-    die('You can only change your own puzzles.');
+// Puzzles are written by Claude; only an admin can change one, to repair it.
+if (!PuzzleManagement::canRewrite(UserContext::getLoggedInUserContext())) {
+    header('Location: ' . ManageUI::urlWith(ManageUI::dashboardUrl((int)current_user()['id']), ['err' => 'Puzzles cannot be changed by hand. You can take one down or delete it from its page.']));
+    exit;
 }
 $site = SiteManagement::findByUserId($userId);
 $publicUrl = $site ? SiteResolver::puzzleUrl(SiteResolver::basePathFor($site), (string)$puzzle['slug']) : null;

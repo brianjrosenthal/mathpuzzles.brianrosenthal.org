@@ -61,6 +61,8 @@ function test_reset_all(): void {
         $pdo->exec('TRUNCATE TABLE ' . $table);
     }
     $pdo->exec('SET FOREIGN_KEY_CHECKS=1');
+    // Settings a test may have written; the seeded ones (site title, timezone) stay.
+    $pdo->exec("DELETE FROM settings WHERE key_name = 'points_reset_at'");
 }
 
 // Helper for tests: seed a verified admin and return their UserContext.

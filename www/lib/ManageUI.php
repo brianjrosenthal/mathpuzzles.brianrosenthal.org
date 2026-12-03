@@ -129,7 +129,8 @@ final class ManageUI {
     }
 
     /**
-     * The fields of a puzzle, shared by the "new puzzle" form and the editor.
+     * The fields of a puzzle in the admin's editor. (There is no hint field:
+     * puzzles no longer have hints.)
      * $form holds the puzzle's columns (or what the writer typed, after a
      * failed save).
      */
@@ -143,8 +144,6 @@ final class ManageUI {
         $html .= '<label>The answer <span class="hint">so readers can type theirs and have it checked. Just the answer: 8, or 3/4, or 9, 7, 3. Any way of writing the same number counts (8 penguins, eight, 6/8 for 3/4). Left blank, the puzzle has no answer box.</span>'
                . '<input type="text" name="answer" value="' . h((string)($form['answer'] ?? '')) . '" maxlength="255" autocomplete="off" placeholder="e.g. 8">'
                . '</label>';
-        $html .= self::markdownFieldHtml('hint_markdown', 'Hint', (string)($form['hint_markdown'] ?? ''),
-            'a nudge for someone who is stuck; hidden until they open it', null, 4);
         $html .= self::markdownFieldHtml('solution_markdown', 'Solution', (string)($form['solution_markdown'] ?? ''),
             'the answer and why it is right; hidden until they open it', null, 8);
         $html .= self::markdownFieldHtml('further_markdown', 'Go further', (string)($form['further_markdown'] ?? ''),
@@ -176,7 +175,7 @@ final class ManageUI {
             return '';
         }
         $html = '<div class="card generate-card" id="write-me-a-puzzle"><h3>Write me a puzzle</h3>'
-              . '<p class="small">A new puzzle is written, checked and published on your site, with a hint and an answer box. You can edit it or take it down afterwards.</p>'
+              . '<p class="small">A new puzzle is written, checked and published on your site, with an answer box. You can take it down afterwards.</p>'
               . '<form method="post" action="/manage/puzzle_generate_eval.php" class="generate-form stack">'
               . '<input type="hidden" name="csrf" value="' . h(csrf_token()) . '">'
               . '<input type="hidden" name="user_id" value="' . $userId . '">';
@@ -231,35 +230,39 @@ final class ManageUI {
     /** The puzzle fields of a submitted form, as PuzzleManagement expects them. */
     public static function puzzleDataFromPost(): array {
         $data = [];
-        foreach (['title', 'teaser', 'topics', 'question_markdown', 'hint_markdown', 'solution_markdown', 'further_markdown', 'answer'] as $field) {
+        foreach (['title', 'teaser', 'topics', 'question_markdown', 'solution_markdown', 'further_markdown', 'answer'] as $field) {
             $data[$field] = (string)($_POST[$field] ?? '');
         }
         $data['difficulty'] = (int)($_POST['difficulty'] ?? PuzzleManagement::DEFAULT_DIFFICULTY);
         return $data;
     }
 
-    /** The dashboard's list of a user's puzzles (drafts first), with links to view and edit each. */
+    /**
+     * The dashboard's list of a user's puzzles (drafts first), each with a link
+     * to its page (where it can be taken down or deleted) and, for an admin,
+     * to the editor.
+     */
     public static function puzzleListHtml(array $puzzles, array $site, int $userId): string {
-        $addUrl = '/manage/puzzle_add.php?user_id=' . $userId;
         if ($puzzles === []) {
-            return '<p class="muted">No puzzles yet. Think of something tricky you figured out, and turn it into a puzzle for someone else.</p>'
-                 . '<p><a class="button primary" href="' . h($addUrl) . '">Write your first puzzle</a></p>';
+            return '<p class="muted">No puzzles yet. Use "Write me a puzzle" below to get the first one.</p>';
         }
+        $canRewrite = PuzzleManagement::canRewrite(UserContext::getLoggedInUserContext());
         $base = SiteResolver::basePathFor($site);
         $html = '<ul class="tree">';
         foreach ($puzzles as $p) {
             $published = !empty($p['is_published']);
             $topics = implode(' · ', PuzzleManagement::topicsOf($p));
+            $pageUrl = SiteResolver::puzzleUrl($base, (string)$p['slug']);
             $html .= '<li><div class="tree-node">'
-                   . '<a class="title" href="/manage/puzzle_edit.php?id=' . (int)$p['id'] . '">' . h($p['title']) . '</a>'
+                   . '<a class="title" href="' . h($pageUrl) . '">' . h($p['title']) . '</a>'
                    . ($published ? '<span class="badge published">Published</span>' : '<span class="badge draft">Draft</span>')
                    . '<span class="small">' . str_repeat('★', (int)$p['difficulty'])
                    . ($topics !== '' ? ' · ' . h($topics) : '')
                    . ($published && $p['published_at'] !== null ? ' · ' . h(date('M j, Y', strtotime((string)$p['published_at']))) : '')
                    . '</span>'
                    . '<span class="tools">'
-                   . '<a href="/manage/puzzle_edit.php?id=' . (int)$p['id'] . '">Edit</a>'
-                   . '<a href="' . h(SiteResolver::puzzleUrl($base, (string)$p['slug'])) . '">' . ($published ? 'View' : 'Preview') . '</a>'
+                   . ($canRewrite ? '<a href="/manage/puzzle_edit.php?id=' . (int)$p['id'] . '">Edit</a>' : '')
+                   . '<a href="' . h($pageUrl) . '">' . ($published ? 'View' : 'Preview') . '</a>'
                    . '</span></div></li>';
         }
         return $html . '</ul>';

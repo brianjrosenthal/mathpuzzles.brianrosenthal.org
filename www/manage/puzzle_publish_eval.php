@@ -17,7 +17,7 @@ $next = validate_relative_next_path($_POST['next'] ?? '');
 
 try {
     PuzzleManagement::setPublished(UserContext::getLoggedInUserContext(), $id, $publish);
-    header('Location: ' . ($next !== '' ? $next : '/manage/puzzle_edit.php?id=' . $id . '&msg=' . urlencode($publish ? 'Published! It is now on your site.' : 'Unpublished. Only you can see it now.')));
+    header('Location: ' . ($next !== '' ? $next : (PuzzleManagement::canRewrite(UserContext::getLoggedInUserContext()) ? '/manage/puzzle_edit.php?id=' . $id . '&' : '/manage/?') . 'msg=' . urlencode($publish ? 'Published! It is now on your site.' : 'Unpublished. Only you can see it now.')));
 } catch (Throwable $e) {
     header('Location: /manage/puzzle_edit.php?id=' . $id . '&err=' . urlencode('Could not change publish state: ' . $e->getMessage()));
 }

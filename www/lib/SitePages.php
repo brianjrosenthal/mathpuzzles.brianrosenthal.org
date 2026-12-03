@@ -169,16 +169,12 @@ final class SitePages {
         if (!$view['can_edit']) {
             return '<p class="empty">No puzzles here yet. Come back soon.</p>';
         }
-        $html = '<p>' . ($mine ? 'You have not posted a puzzle yet.' : 'There are no puzzles on this site yet.') . ' Start one:</p><p class="first-puzzle-actions">';
+        $html = '<p>' . ($mine ? 'You have not posted a puzzle yet.' : 'There are no puzzles on this site yet.') . ' Get your first one:</p><p class="first-puzzle-actions">';
         if (PuzzleGenerationManagement::isEnabled()) {
             $html .= '<a class="big-button" href="/manage/?user_id=' . $userId . '#write-me-a-puzzle">✦ Write me a puzzle</a>';
         }
-        $html .= '<a class="big-button plain" href="/manage/puzzle_add.php?user_id=' . $userId . '&amp;next=' . self::h(urlencode($here)) . '">Write my own</a></p>';
+        $html .= '</p>';
         return $html;
-    }
-
-    private static function newPuzzleAction(array $view, string $here): array {
-        return ['label' => '+ New puzzle', 'url' => '/manage/puzzle_add.php?user_id=' . (int)$view['site']['user_id'] . '&next=' . urlencode($here)];
     }
 
     // ---- pages ------------------------------------------------------------
@@ -189,7 +185,6 @@ final class SitePages {
         $here = SiteResolver::homeUrl($view['base']);
         // "Write me a puzzle" is in the header of every page (SiteUI::headerHtml).
         $actions = $view['can_edit'] ? [
-            self::newPuzzleAction($view, $here),
             ['label' => 'Site settings', 'url' => '/manage/site_settings.php?site_id=' . (int)$site['id'] . '&next=' . urlencode($here)],
         ] : [];
         self::open($view, '', '/', $actions);
@@ -232,7 +227,7 @@ final class SitePages {
     /** Every puzzle, grouped by topic. */
     private static function archive(array $view): void {
         $here = SiteResolver::archiveUrl($view['base']);
-        self::open($view, 'All puzzles', '/puzzles/', $view['can_edit'] ? [self::newPuzzleAction($view, $here)] : []);
+        self::open($view, 'All puzzles', '/puzzles/', []);
 
         echo '<h1>All puzzles</h1>';
         $puzzles = PuzzleManagement::listForUser((int)$view['site']['user_id'], $view['can_edit']);
@@ -251,14 +246,16 @@ final class SitePages {
         $id = (int)$puzzle['id'];
         $here = SiteResolver::puzzleUrl($view['base'], (string)$puzzle['slug']);
         $published = !empty($puzzle['is_published']);
-        $actions = $view['can_edit'] ? [
-            ['label' => 'Edit', 'url' => '/manage/puzzle_edit.php?id=' . $id . '&next=' . urlencode($here)],
+        // The owner can take a puzzle down or delete it; only an admin can rewrite it.
+        $actions = $view['can_edit'] ? array_merge(
+            PuzzleManagement::canRewrite(UserContext::getLoggedInUserContext())
+                ? [['label' => 'Edit', 'url' => '/manage/puzzle_edit.php?id=' . $id . '&next=' . urlencode($here)]] : [], [
             ['label' => $published ? 'Unpublish' : 'Publish', 'method' => 'post', 'url' => '/manage/puzzle_publish_eval.php',
              'fields' => ['id' => $id, 'publish' => $published ? 0 : 1, 'next' => $here]],
             ['label' => 'Delete', 'method' => 'post', 'url' => '/manage/puzzle_delete_eval.php', 'danger' => true,
              'fields' => ['id' => $id, 'next' => SiteResolver::homeUrl($view['base'])],
              'confirm' => 'Delete the puzzle "' . $puzzle['title'] . '"? This cannot be undone.'],
-        ] : [];
+        ]) : [];
         self::open($view, (string)$puzzle['title'], '/puzzles/' . rawurlencode((string)$puzzle['slug']) . '/', $actions);
 
         echo SiteUI::puzzleArticleHtml($puzzle, self::answering($view, $puzzle));
