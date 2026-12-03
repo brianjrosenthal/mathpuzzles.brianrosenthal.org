@@ -232,7 +232,7 @@ final class PuzzleManagementTest extends TestCase
         // Trophies follow what is still true: Eve has one puzzle posted and one solve left, on Dean's site.
         $removed = TrophyManagement::recalculateAll($this->admin);
         $this->assertSame(['posted_1', 'solved_1', 'visited_1'], array_keys(TrophyManagement::wonBy($this->eve->id)));
-        $this->assertSame(1, $removed, 'only posted_2 no longer holds for Eve; Dean keeps posted_1');
+        $this->assertSame(2, $removed, 'posted_2 no longer holds for Eve, nor for Dean, who keeps posted_1');
         $this->assertSame(['posted_1'], array_keys(TrophyManagement::wonBy($dean->id)));
         $this->assertSame(0, TrophyManagement::recalculateAll($this->admin));
     }

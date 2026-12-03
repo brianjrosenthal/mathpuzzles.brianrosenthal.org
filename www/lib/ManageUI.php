@@ -189,14 +189,12 @@ final class ManageUI {
         }
         $html .= '</fieldset>';
 
-        $html .= '<div class="grid form-grid"><label>About what?<select name="topic"><option value="">Surprise me</option>';
+        $html .= '<label>About what?<select name="topic"><option value="">Surprise me</option>';
         foreach (PuzzleGenerationManagement::TOPICS as $key => $topic) {
             $from = $topic['from'] ?? 'easy';
             $html .= '<option value="' . h($key) . '">' . h($topic['label']) . ($from !== 'easy' ? ' (' . h($from) . ' or harder)' : '') . '</option>';
         }
-        $html .= '</select></label>'
-               . '<label>Anything else? <span class="hint">optional</span>'
-               . '<input type="text" name="focus" maxlength="' . PuzzleGenerationManagement::MAX_FOCUS_CHARS . '" placeholder="e.g. about pizza, with dragons"></label></div>';
+        $html .= '</select></label>';
 
         return $html . '<div class="actions"><button type="submit" class="button primary">&#10022; Write me a puzzle</button></div></form></div>';
     }

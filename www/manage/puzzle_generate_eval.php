@@ -18,7 +18,7 @@ $userId = (int)$target['id'];
 try {
     $id = PuzzleGenerationManagement::start(
         UserContext::getLoggedInUserContext(), $userId,
-        (string)($_POST['focus'] ?? ''),
+        '',      // no free-text wishes: a puzzle is a level and a topic
         (string)($_POST['level'] ?? PuzzleGenerationManagement::DEFAULT_LEVEL),
         (string)($_POST['topic'] ?? '')
     );
