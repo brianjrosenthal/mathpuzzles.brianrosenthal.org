@@ -9,7 +9,7 @@ $err = $_GET['err'] ?? null;
 
 // For repopulating form after errors - get from URL parameters
 $form = [];
-foreach (['first_name', 'last_name', 'email', 'is_admin'] as $field) {
+foreach (['first_name', 'last_name', 'email', 'is_admin', 'grade'] as $field) {
     if (isset($_GET[$field])) {
         $form[$field] = $_GET[$field];
     }
@@ -35,6 +35,13 @@ header_html('Add User');
       </label>
       <label>Email
         <input type="email" name="email" value="<?=h($form['email'] ?? '')?>" required>
+      </label>
+      <label>Grade <span class="hint">puzzles are written for this grade</span>
+        <select name="grade">
+          <?php foreach (UserManagement::GRADES as $g => $gradeName): ?>
+            <option value="<?= $g ?>" <?= (int)($form['grade'] ?? UserManagement::DEFAULT_GRADE) === $g ? 'selected' : '' ?>><?=h($gradeName)?></option>
+          <?php endforeach; ?>
+        </select>
       </label>
     </div>
 

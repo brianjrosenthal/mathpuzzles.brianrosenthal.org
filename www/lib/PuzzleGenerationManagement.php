@@ -46,6 +46,54 @@ final class PuzzleGenerationManagement {
     public const DEFAULT_LEVEL = 'medium';
 
     /**
+     * The areas a first grader's puzzle is drawn from (the Math Kangaroo
+     * contest's ground for that grade), in the same shape as TOPICS and
+     * described under the same names in lib/puzzlegen/grade-1.md. A first
+     * grader is not asked to choose: one is picked for them.
+     * @var array<string,array{label:string,tag:string}>
+     */
+    public const GRADE_1_TOPICS = [
+        'counting'    => ['label' => 'Counting',               'tag' => 'counting'],
+        'adding'      => ['label' => 'Adding and taking away', 'tag' => 'adding'],
+        'stories'     => ['label' => 'Story problems',         'tag' => 'story problems'],
+        'place-value' => ['label' => 'Tens and ones',          'tag' => 'tens and ones'],
+        'patterns'    => ['label' => 'Patterns',               'tag' => 'patterns'],
+        'number-puzzles' => ['label' => 'Number puzzles',      'tag' => 'number puzzles'],
+        'balance'     => ['label' => 'Balance scales',         'tag' => 'balance scales'],
+        'shapes'      => ['label' => 'Shapes',                 'tag' => 'shapes'],
+        'grids'       => ['label' => 'Grids and paths',        'tag' => 'grids'],
+        'dice'        => ['label' => 'Dice and cubes',         'tag' => 'cubes'],
+        'ordering'    => ['label' => 'Ordering',               'tag' => 'ordering'],
+        'logic'       => ['label' => 'Logic',                  'tag' => 'logic'],
+        'ways'        => ['label' => 'Counting the ways',      'tag' => 'counting the ways'],
+        'measuring'   => ['label' => 'Length and weight',      'tag' => 'measuring'],
+        'time'        => ['label' => 'Time and calendar',      'tag' => 'time'],
+        'money'       => ['label' => 'Money',                  'tag' => 'money'],
+    ];
+
+    /**
+     * The topics puzzles for a grade are drawn from: TOPICS for fourth and
+     * fifth grade, GRADE_1_TOPICS for first grade, and none for any other
+     * grade, where the writer chooses (lib/puzzlegen/grade-other.md).
+     */
+    public static function topicsForGrade(int $grade): array {
+        if ($grade === 4 || $grade === 5) {
+            return self::TOPICS;
+        }
+        return $grade === 1 ? self::GRADE_1_TOPICS : [];
+    }
+
+    /** True when someone in this grade picks the topic themselves (fourth and fifth graders). */
+    public static function gradeChoosesTopic(int $grade): bool {
+        return $grade === 4 || $grade === 5;
+    }
+
+    /** The grade puzzles for this user's site are written for. */
+    public static function gradeForUser(int $userId): int {
+        return UserManagement::gradeOf(UserManagement::findById($userId));
+    }
+
+    /**
      * What a puzzle can be asked to be about. key => 'label' (shown in the
      * picker and given to the writer; lib/puzzlegen/prompt.md describes each
      * one under the same name), 'tag' (the topic the puzzle is filed under on
@@ -220,25 +268,34 @@ final class PuzzleGenerationManagement {
     }
 
     /**
-     * True when a topic is offered at a level (work problems start at medium).
+     * True when a topic is one of the grade's and is offered at the level
+     * (work problems start at medium).
      */
-    public static function topicFitsLevel(string $topic, string $level): bool {
-        $from = self::TOPICS[$topic]['from'] ?? 'easy';
-        return isset(self::TOPICS[$topic], self::LEVELS[$level]) && self::LEVELS[$level] >= self::LEVELS[$from];
+    public static function topicFitsLevel(string $topic, string $level, int $grade = UserManagement::DEFAULT_GRADE): bool {
+        $topics = self::topicsForGrade($grade);
+        $from = $topics[$topic]['from'] ?? 'easy';
+        return isset($topics[$topic], self::LEVELS[$level]) && self::LEVELS[$level] >= self::LEVELS[$from];
     }
 
     /**
-     * A topic for "surprise me": one that fits the level and, where there is a
-     * choice, is not among the site's most recent puzzles. Picked here, by
-     * chance, because a writer left to choose keeps coming back to favourites.
+     * A topic for "surprise me": one of the user's grade's that fits the
+     * level and, where there is a choice, is not among the site's most recent
+     * puzzles. Picked here, by chance, because a writer left to choose keeps
+     * coming back to favourites. '' for a grade with no list of topics, where
+     * the writer does choose.
      */
     public static function pickTopic(int $userId, string $level): string {
-        $fits = array_values(array_filter(array_keys(self::TOPICS), static fn(string $t): bool => self::topicFitsLevel($t, $level)));
+        $grade = self::gradeForUser($userId);
+        $topics = self::topicsForGrade($grade);
+        $fits = array_values(array_filter(array_keys($topics), static fn(string $t): bool => self::topicFitsLevel($t, $level, $grade)));
+        if ($fits === []) {
+            return '';
+        }
         $recentTags = [];
         foreach (array_slice(PuzzleManagement::listForUser($userId, true), 0, 8) as $p) {
             $recentTags = array_merge($recentTags, PuzzleManagement::topicsOf($p));
         }
-        $fresh = array_values(array_filter($fits, static fn(string $t): bool => !in_array(self::TOPICS[$t]['tag'], $recentTags, true)));
+        $fresh = array_values(array_filter($fits, static fn(string $t): bool => !in_array($topics[$t]['tag'], $recentTags, true)));
         $pool = $fresh !== [] ? $fresh : $fits;
         return $pool[random_int(0, count($pool) - 1)];
     }
@@ -251,6 +308,8 @@ final class PuzzleGenerationManagement {
     public static function buildBrief(int $userId, string $focus, string $level = self::DEFAULT_LEVEL, string $topic = ''): array {
         $site = SiteManagement::findByUserId($userId);
         $owner = UserManagement::findById($userId);
+        $grade = UserManagement::gradeOf($owner);
+        $topics = self::topicsForGrade($grade);
         $puzzles = PuzzleManagement::listForUser($userId, true);
         // listForUser puts drafts first; the briefing wants newest first overall.
         usort($puzzles, static fn(array $a, array $b): int => strcmp((string)$b['created_at'], (string)$a['created_at']) ?: ((int)$b['id'] <=> (int)$a['id']));
@@ -277,9 +336,10 @@ final class PuzzleGenerationManagement {
         return [
             'site_title' => (string)($site['title'] ?? ''),
             'author' => (string)($owner['first_name'] ?? ''),
+            'grade' => $grade,
             'level' => $level,
-            'topic' => self::TOPICS[$topic]['label'] ?? '',
-            'topic_tag' => self::TOPICS[$topic]['tag'] ?? '',
+            'topic' => $topics[$topic]['label'] ?? '',
+            'topic_tag' => $topics[$topic]['tag'] ?? '',
             'focus' => $focus,
             'earlier' => $earlier,
             'recent' => $recent,
@@ -334,11 +394,13 @@ final class PuzzleGenerationManagement {
         if (!isset(self::LEVELS[$level])) {
             throw new InvalidArgumentException('Pick easy, medium or hard.');
         }
-        if ($topic !== '' && !isset(self::TOPICS[$topic])) {
+        $grade = self::gradeForUser($userId);
+        $topics = self::topicsForGrade($grade);
+        if ($topic !== '' && !isset($topics[$topic])) {
             throw new InvalidArgumentException('Pick one of the topics.');
         }
-        if ($topic !== '' && !self::topicFitsLevel($topic, $level)) {
-            throw new InvalidArgumentException(self::TOPICS[$topic]['label'] . ' start at ' . (self::TOPICS[$topic]['from'] ?? 'easy') . '. Pick medium or hard, or another topic.');
+        if ($topic !== '' && !self::topicFitsLevel($topic, $level, $grade)) {
+            throw new InvalidArgumentException($topics[$topic]['label'] . ' start at ' . ($topics[$topic]['from'] ?? 'easy') . '. Pick medium or hard, or another topic.');
         }
 
         // Settle anything left over (a finished or abandoned job) before counting.
@@ -361,11 +423,12 @@ final class PuzzleGenerationManagement {
         if ($topic === '') {
             $topic = self::pickTopic($userId, $level);
         }
-        // requested_focus is what the waiting page shows back: "Medium · Fractions · about pizza".
-        $asked = mb_substr(ucfirst($level) . ' · ' . self::TOPICS[$topic]['label'] . ($focus !== '' ? ' · ' . $focus : ''), 0, 255);
+        // requested_focus is what the waiting page shows back: "Medium · Fractions".
+        // ($topic stays '' for a grade with no list of topics: the writer chooses.)
+        $asked = mb_substr(ucfirst($level) . ' · ' . ($topics[$topic]['label'] ?? UserManagement::gradeLabel($grade) . ' puzzle') . ($focus !== '' ? ' · ' . $focus : ''), 0, 255);
         $st->execute([$userId, $ctx->id, $asked, self::STATUS_RUNNING, $model]);
         $id = (int)self::pdo()->lastInsertId();
-        self::log($ctx, 'puzzle_generation.start', ['generation_id' => $id, 'user_id' => $userId, 'level' => $level, 'topic' => $topic, 'focus' => $focus]);
+        self::log($ctx, 'puzzle_generation.start', ['generation_id' => $id, 'user_id' => $userId, 'grade' => $grade, 'level' => $level, 'topic' => $topic, 'focus' => $focus]);
 
         try {
             $dir = self::workDir();

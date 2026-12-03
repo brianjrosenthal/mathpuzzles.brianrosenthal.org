@@ -389,6 +389,53 @@ class UserManagement {
         return $ok;
     }
 
+    /** The school grades a person can be in. Stored in users.grade. */
+    public const GRADES = [
+        0 => 'Kindergarten', 1 => '1st grade', 2 => '2nd grade', 3 => '3rd grade', 4 => '4th grade',
+        5 => '5th grade', 6 => '6th grade', 7 => '7th grade', 8 => '8th grade',
+    ];
+    /** What everyone is until an admin says otherwise, and what puzzles were written for before grades existed. */
+    public const DEFAULT_GRADE = 4;
+
+    /**
+     * A user row's grade. Reads as DEFAULT_GRADE where the column is not there
+     * yet (migration 005 not applied), so nothing breaks in the meantime.
+     */
+    public static function gradeOf(?array $user): int {
+        $grade = $user['grade'] ?? null;
+        return $grade !== null && isset(self::GRADES[(int)$grade]) ? (int)$grade : self::DEFAULT_GRADE;
+    }
+
+    public static function gradeLabel(int $grade): string {
+        return self::GRADES[$grade] ?? self::GRADES[self::DEFAULT_GRADE];
+    }
+
+    /**
+     * Everyone's grade: user_id => grade. Empty where the column is not there
+     * yet, so callers fall back to gradeOf(null), the default.
+     */
+    public static function gradesByUser(): array {
+        try {
+            return array_map('intval', array_column(self::pdo()->query('SELECT id, grade FROM users')->fetchAll(), 'grade', 'id'));
+        } catch (\Throwable $e) {
+            return [];
+        }
+    }
+
+    /** Set the grade puzzles are written for. Admins only. */
+    public static function setGrade(UserContext $ctx, int $id, int $grade): bool {
+        self::assertAdmin($ctx);
+        if (!isset(self::GRADES[$grade])) {
+            throw new InvalidArgumentException('Pick a grade from the list.');
+        }
+        $st = self::pdo()->prepare('UPDATE users SET grade = ? WHERE id = ?');
+        $ok = $st->execute([$grade, $id]);
+        if ($ok) {
+            self::log('user.set_grade', $id, ['grade' => $grade]);
+        }
+        return $ok;
+    }
+
     /** Choose the picture that stands for a user ('' = none). Keys: Avatars::OPTIONS. */
     public static function setAvatar(UserContext $ctx, int $id, string $avatar): bool {
         self::assertCanUpdate($ctx, $id);

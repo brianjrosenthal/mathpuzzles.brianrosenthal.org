@@ -10,6 +10,7 @@ $err = $_GET['err'] ?? null;
 // Handle search
 $search = trim($_GET['q'] ?? '');
 $users = UserManagement::listUsers($search);
+$grades = UserManagement::gradesByUser();
 
 header_html('Users');
 ?>
@@ -38,6 +39,7 @@ header_html('Users');
         <tr>
           <th>Name</th>
           <th>Email</th>
+          <th>Grade</th>
           <th>Admin</th>
           <th>Status</th>
           <th>Created</th>
@@ -49,6 +51,7 @@ header_html('Users');
           <tr>
             <td><?= h(trim(($user['first_name'] ?? '') . ' ' . ($user['last_name'] ?? ''))) ?></td>
             <td><?= h($user['email'] ?? '') ?></td>
+            <td><?= h(UserManagement::gradeLabel($grades[(int)$user['id']] ?? UserManagement::DEFAULT_GRADE)) ?></td>
             <td><?= !empty($user['is_admin']) ? 'Yes' : 'No' ?></td>
             <td>
               <?php if (!empty($user['email_verified_at'])): ?>

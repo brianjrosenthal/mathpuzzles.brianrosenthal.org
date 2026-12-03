@@ -189,12 +189,18 @@ final class ManageUI {
         }
         $html .= '</fieldset>';
 
-        $html .= '<label>About what?<select name="topic"><option value="">Surprise me</option>';
-        foreach (PuzzleGenerationManagement::TOPICS as $key => $topic) {
-            $from = $topic['from'] ?? 'easy';
-            $html .= '<option value="' . h($key) . '">' . h($topic['label']) . ($from !== 'easy' ? ' (' . h($from) . ' or harder)' : '') . '</option>';
+        // Puzzles are written for the grade of whoever's site this is. Fourth
+        // and fifth graders choose a topic; for other grades one is chosen.
+        $grade = PuzzleGenerationManagement::gradeForUser($userId);
+        if (PuzzleGenerationManagement::gradeChoosesTopic($grade)) {
+            $html .= '<label>About what?<select name="topic"><option value="">Surprise me</option>';
+            foreach (PuzzleGenerationManagement::topicsForGrade($grade) as $key => $topic) {
+                $from = $topic['from'] ?? 'easy';
+                $html .= '<option value="' . h($key) . '">' . h($topic['label']) . ($from !== 'easy' ? ' (' . h($from) . ' or harder)' : '') . '</option>';
+            }
+            $html .= '</select></label>';
         }
-        $html .= '</select></label>';
+        $html .= '<p class="small">Written for ' . h(UserManagement::gradeLabel($grade)) . '.</p>';
 
         return $html . '<div class="actions"><button type="submit" class="button primary">&#10022; Write me a puzzle</button></div></form></div>';
     }

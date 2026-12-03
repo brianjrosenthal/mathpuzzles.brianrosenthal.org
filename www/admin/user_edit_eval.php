@@ -166,6 +166,9 @@ try {
     if ($canEditAdmin) {
         UserManagement::setAdminFlag($ctx, $userId, (bool)$is_admin);
     }
+    if (isset($_POST['grade']) && (int)$_POST['grade'] !== UserManagement::gradeOf($user)) {
+        UserManagement::setGrade($ctx, $userId, (int)$_POST['grade']);
+    }
 
     header('Location: /admin/user_edit.php?id=' . $userId . '&msg=' . urlencode('User updated successfully.'));
     exit;

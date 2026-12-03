@@ -72,7 +72,8 @@ final class SiteUI {
         echo '<header class="site-header">';
         echo '<a class="brand" href="' . self::h(SiteResolver::homeUrl($basePath)) . '">'
            . Avatars::svg((string)($owner['avatar'] ?? ''), 44, (string)($owner['first_name'] ?? ''))
-           . '<span>' . self::h($siteTitle) . '</span></a>';
+           . '<span>' . self::h($siteTitle)
+           . '<small class="brand-grade">' . self::h(UserManagement::gradeLabel(UserManagement::gradeOf($owner))) . '</small></span></a>';
         echo '<nav class="site-nav">'
            . '<a href="' . self::h(SiteResolver::archiveUrl($basePath)) . '">All puzzles</a>'
            . '<a href="' . self::h(SiteResolver::aboutUrl($basePath)) . '">About</a>'
@@ -124,13 +125,19 @@ final class SiteUI {
             $html .= '<label><input type="radio" name="level" value="' . self::h($level) . '"'
                    . ($level === PuzzleGenerationManagement::DEFAULT_LEVEL ? ' checked' : '') . '><span>' . self::h(ucfirst($level)) . '</span></label>';
         }
-        $html .= '</span><label class="visually-hidden" for="write-next-topic">About what?</label>'
-               . '<select name="topic" id="write-next-topic"><option value="">Surprise me</option>';
-        foreach (PuzzleGenerationManagement::TOPICS as $key => $topic) {
-            $from = $topic['from'] ?? 'easy';
-            $html .= '<option value="' . self::h($key) . '">' . self::h($topic['label']) . ($from !== 'easy' ? ' (' . self::h($from) . ' or harder)' : '') . '</option>';
+        $html .= '</span>';
+        // Fourth and fifth graders choose a topic; for other grades one is chosen for them.
+        $grade = UserManagement::gradeOf(current_user());
+        if (PuzzleGenerationManagement::gradeChoosesTopic($grade)) {
+            $html .= '<label class="visually-hidden" for="write-next-topic">About what?</label>'
+                   . '<select name="topic" id="write-next-topic"><option value="">Surprise me</option>';
+            foreach (PuzzleGenerationManagement::topicsForGrade($grade) as $key => $topic) {
+                $from = $topic['from'] ?? 'easy';
+                $html .= '<option value="' . self::h($key) . '">' . self::h($topic['label']) . ($from !== 'easy' ? ' (' . self::h($from) . ' or harder)' : '') . '</option>';
+            }
+            $html .= '</select>';
         }
-        return $html . '</select><button type="submit">✦ Write me a puzzle</button></form></div>';
+        return $html . '<button type="submit">✦ Write me a puzzle</button></form></div>';
     }
 
     /**
@@ -469,6 +476,7 @@ final class SiteUI {
             return $html . '<p class="empty">Nobody is on the board yet.</p>';
         }
         $teamNames = TeamManagement::teamNamesByUser();
+        $grades = UserManagement::gradesByUser();
         $html .= '<ol class="leaderboard">';
         foreach ($standings as $row) {
             $mine = $row['user_id'] === $me;
@@ -477,7 +485,8 @@ final class SiteUI {
                    . '<span class="lb-rank">' . $row['rank'] . '</span>'
                    . Avatars::svg($row['avatar'], 48, $row['first_name'])
                    . '<span class="lb-who"><a href="' . self::h($home) . '">' . self::h($row['first_name']) . '</a>' . ($mine ? ' <i>(you)</i>' : '')
-                   . '<small>' . self::countLabel($row['solved'], 'puzzle') . ' solved'
+                   . '<small>' . self::h(UserManagement::gradeLabel($grades[$row['user_id']] ?? UserManagement::DEFAULT_GRADE))
+                   . ' · ' . self::countLabel($row['solved'], 'puzzle') . ' solved'
                    . ($row['trophies'] > 0 ? ' · ' . self::countLabel($row['trophies'], 'trophy') : '')
                    . (isset($teamNames[$row['user_id']]) ? ' · ' . self::h($teamNames[$row['user_id']]) : '') . '</small></span>'
                    . '<span class="lb-points"><b>' . $row['points'] . '</b> ' . ($row['points'] === 1 ? 'point' : 'points') . '</span>'
@@ -547,14 +556,16 @@ final class SiteUI {
         if ($sites === []) {
             echo '<p class="empty">The first puzzles are on their way.</p>';
         } else {
+            $grades = UserManagement::gradesByUser();
             echo '<ul class="site-list">';
             foreach ($sites as $s) {
                 $by = trim((string)($s['first_name'] ?? ''));
                 $count = (int)$s['published_count'];
                 $trophies = (int)($s['trophy_count'] ?? 0);
+                $grade = UserManagement::gradeLabel($grades[(int)$s['user_id']] ?? UserManagement::DEFAULT_GRADE);
                 echo '<li class="site-card">' . Avatars::svg((string)($s['avatar'] ?? ''), 64, $by)
                    . '<p><a class="site-name" href="' . self::h(SiteResolver::publicHomeUrl($s)) . '">' . self::h($s['title']) . '</a><br>'
-                   . '<span class="site-by">' . ($by !== '' ? 'by ' . self::h($by) . ' · ' : '')
+                   . '<span class="site-by">' . ($by !== '' ? 'by ' . self::h($by) . ' · ' : '') . self::h($grade) . ' · '
                    . ($count > 0 ? self::countLabel($count, 'puzzle') : 'no puzzles yet')
                    . ($trophies > 0 ? ' · ' . self::countLabel($trophies, 'trophy') : '') . '</span>'
                    . (trim((string)$s['tagline']) !== '' ? '<br>' . self::h($s['tagline']) : '')

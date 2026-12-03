@@ -27,6 +27,7 @@ $form = [];
 foreach (['first_name', 'last_name', 'email', 'is_admin'] as $field) {
     $form[$field] = $_GET[$field] ?? ($user[$field] ?? '');
 }
+$form['grade'] = UserManagement::gradeOf($user);
 
 $me = current_user();
 $canEditAdmin = ((int)$user['id'] !== (int)$me['id']); // Can't change own admin status
@@ -66,6 +67,13 @@ header_html('Edit ' . $userName);
       </label>
       <label>Email
         <input type="email" name="email" value="<?=h($form['email'] ?? '')?>" required<?= empty($user['email']) ? ' placeholder="needed before they can sign in"' : '' ?>>
+      </label>
+      <label>Grade <span class="hint">puzzles are written for this grade</span>
+        <select name="grade">
+          <?php foreach (UserManagement::GRADES as $g => $gradeName): ?>
+            <option value="<?= $g ?>" <?= (int)($form['grade'] ?? UserManagement::DEFAULT_GRADE) === $g ? 'selected' : '' ?>><?=h($gradeName)?></option>
+          <?php endforeach; ?>
+        </select>
       </label>
     </div>
 

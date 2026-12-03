@@ -20,6 +20,7 @@ CREATE TABLE users (
   email_verify_token VARCHAR(64) DEFAULT NULL,
   email_verified_at DATETIME DEFAULT NULL,
   avatar VARCHAR(30) NOT NULL DEFAULT '' COMMENT 'Key of the picture the user chose (lib/Avatars.php); empty = not chosen yet',
+  grade TINYINT NOT NULL DEFAULT 4 COMMENT 'School grade puzzles are written for: 0 = kindergarten, 1-8 (UserManagement::GRADES)',
   password_reset_token_hash CHAR(64) DEFAULT NULL,
   password_reset_expires_at DATETIME DEFAULT NULL,
   created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
@@ -90,7 +91,8 @@ INSERT IGNORE INTO schema_migrations (filename) VALUES
   ('001_initial_schema.sql'),
   ('002_puzzle_generations.sql'),
   ('003_answers_trophies_avatars.sql'),
-  ('004_teams.sql');
+  ('004_teams.sql'),
+  ('005_user_grade.sql');
 
 -- ===== Sites =====
 -- One public puzzle site per user: its branding and About page, the slug that

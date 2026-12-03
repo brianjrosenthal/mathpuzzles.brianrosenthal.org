@@ -19,6 +19,8 @@ Claude is reached in one of two ways:
 
 Briefing (JSON):
     site_title, author   whose site the puzzle is for
+    grade                their grade: 0 = kindergarten, 1-8 (default 4). Decides
+                         which grade-*.md is given to Claude with prompt.md
     level                'easy' | 'medium' | 'hard' (prompt.md says what each means)
     topic, topic_tag     the topic to write about and the label to file it under
     focus                a wish in the child's own words ('' = none)
@@ -60,7 +62,7 @@ import urllib.request
 HERE = os.path.dirname(os.path.abspath(__file__))
 
 SYSTEM_PROMPT = (
-    "You write and check math puzzles for children aged nine to eleven. "
+    "You write and check math puzzles for schoolchildren. "
     "Follow the instructions in the message exactly and reply with only what it asks for."
 )
 
@@ -85,9 +87,17 @@ API_ATTEMPTS = 3
 TITLE_LIMITS = (5, 80)
 TEASER_LIMITS = (40, 200)
 ANSWER_LIMIT = 40
-# Words in the problem itself, by level; and in the whole reply.
+# Words in the problem itself, by level; and in the whole reply. Beginning
+# readers (grade 2 and below) get far fewer.
 PUZZLE_WORDS = {"easy": (12, 120), "medium": (25, 250), "hard": (60, 400)}
-TOTAL_WORDS = (20, 900)
+PUZZLE_WORDS_YOUNG = {"easy": (5, 60), "medium": (8, 90), "hard": (12, 130)}
+YOUNG_UP_TO_GRADE = 2
+TOTAL_WORDS = (10, 900)
+DEFAULT_GRADE = 4
+GRADE_NAMES = {0: "kindergarten", 1: "1st grade", 2: "2nd grade", 3: "3rd grade", 4: "4th grade",
+               5: "5th grade", 6: "6th grade", 7: "7th grade", 8: "8th grade"}
+# Which grade-*.md goes with prompt.md; the grades not named here share grade-other.md.
+GRADE_FILES = {1: "grade-1.md", 4: "grade-4-5.md", 5: "grade-4-5.md"}
 TOPIC_RE = re.compile(r"^[a-z]+(?:[ -][a-z]+)*$")
 SECTION_RE = re.compile(r"^##[ \t]+(.+?)[ \t]*#*[ \t]*$", re.M)
 WORD_RE = re.compile(r"[^\W_]+(?:['’/-][^\W_]+)*", re.U)
@@ -276,7 +286,7 @@ def slug(text):
     return re.sub(r"[^a-z0-9]+", "-", text.lower()).strip("-")
 
 
-def problems_with(puzzle, taken_titles, level=DEFAULT_LEVEL, topic_tag=""):
+def problems_with(puzzle, taken_titles, level=DEFAULT_LEVEL, topic_tag="", grade=DEFAULT_GRADE):
     """Everything wrong with a parsed draft, as sentences Claude can act on."""
     out = []
     title, teaser = puzzle["title"], puzzle["teaser"]
@@ -307,7 +317,7 @@ def problems_with(puzzle, taken_titles, level=DEFAULT_LEVEL, topic_tag=""):
     if re.search(r"<[a-zA-Z!/][^>\n]*>", whole) or re.search(r"\]\([^)]*\)|https?://", whole):
         out.append("Use plain Markdown only: no HTML, SVG, images or links.")
     q, total = word_count(puzzle["question_markdown"]), word_count(whole)
-    low, high = PUZZLE_WORDS[level]
+    low, high = (PUZZLE_WORDS_YOUNG if grade <= YOUNG_UP_TO_GRADE else PUZZLE_WORDS)[level]
     if not low <= q <= high:
         out.append("The problem is %d words; at the %s level it must be %d to %d." % (q, level, low, high))
     if not TOTAL_WORDS[0] <= total <= TOTAL_WORDS[1]:
@@ -340,18 +350,31 @@ def level_of(brief):
     return level if level in LEVELS else DEFAULT_LEVEL
 
 
+def grade_of(brief):
+    try:
+        grade = int(brief.get("grade", DEFAULT_GRADE))
+    except (TypeError, ValueError):
+        grade = DEFAULT_GRADE
+    return grade if grade in GRADE_NAMES else DEFAULT_GRADE
+
+
 def writing_prompt(brief):
+    grade = grade_of(brief)
     with open(os.path.join(HERE, "prompt.md"), encoding="utf-8") as f:
-        text = f.read().rstrip() + "\n\n## Briefing\n\n"
+        text = f.read()
+    with open(os.path.join(HERE, GRADE_FILES.get(grade, "grade-other.md")), encoding="utf-8") as f:
+        text = text.replace("{{GRADE}}", f.read().strip())
+    text = text.rstrip() + "\n\n## Briefing\n\n"
     text += "Site: %s\n" % brief.get("site_title", "")
     if brief.get("author"):
         text += "Written by: %s\n" % brief["author"]
+    text += "Grade: %s\n" % GRADE_NAMES[grade]
     text += "Level: %s\n" % level_of(brief)
     if brief.get("topic"):
         text += "Topic: %s\n" % brief["topic"]
         text += "Topic tag (first entry of topics): %s\n" % brief.get("topic_tag", "")
     else:
-        text += "Topic: choose one from the list that the earlier puzzles have not used lately.\n"
+        text += "Topic: yours to choose for this grade; pick something the earlier puzzles have not done lately.\n"
     focus = " ".join(str(brief.get("focus", "")).split())
     if focus:
         # json.dumps keeps whatever the child typed inside one quoted string.
@@ -378,9 +401,10 @@ def revision_prompt(base_prompt, draft_text, issues, reviewer=False):
               "broken, replace it with a different one you are sure of. Reply with the draft only.")
 
 
-def checking_prompt(puzzle):
+def checking_prompt(puzzle, grade=DEFAULT_GRADE):
     return (
-        "This math puzzle for nine- to eleven-year-olds is about to be published, without its solution: "
+        "This math puzzle for a child in " + GRADE_NAMES.get(grade, GRADE_NAMES[DEFAULT_GRADE])
+        + " is about to be published, without its solution: "
         "readers will see only the puzzle, with no hint, type their answer, and have it checked by a program "
         "against the answer: line (it compares the numbers and ignores words around them). "
         "Check the puzzle before it goes out.\n\n"
@@ -388,7 +412,8 @@ def checking_prompt(puzzle):
         "list cases where that is the sure way. Then compare with the solution given.\n\n"
         "Report a problem only if you are confident of one of these: the stated answer is wrong; there is more "
         "than one answer and the puzzle asks for a single one; the puzzle cannot be solved from what it says; "
-        "a step or number in the solution's explanation is wrong; "
+        "a step or number in the solution's explanation is wrong; a picture made of emoji shows a "
+        "different number of things from the one the text or the solution uses; "
         "the answer: line is not the answer the puzzle asks for, or a reader with the right answer could "
         "reasonably type something that does not contain exactly those numbers (or that word). "
         "Matters of style are not problems.\n\n"
@@ -426,7 +451,7 @@ def generate(brief, ask):
         for attempt in (1, 2):
             try:
                 puzzle = parse_draft(raw)
-                issues = problems_with(puzzle, taken, level_of(brief), str(brief.get("topic_tag", "")))
+                issues = problems_with(puzzle, taken, level_of(brief), str(brief.get("topic_tag", "")), grade_of(brief))
             except ValueError as e:
                 puzzle, issues = None, [str(e)]
             if not issues:
@@ -442,7 +467,7 @@ def generate(brief, ask):
     def check(candidate):
         """(ok, problems) from an independent solve; ok is None when no verdict came back."""
         try:
-            return read_verdict(ask(checking_prompt(candidate)))
+            return read_verdict(ask(checking_prompt(candidate, grade_of(brief))))
         except GenerationError:
             return None, []
 
@@ -502,7 +527,7 @@ def main():
         with open(args.brief, encoding="utf-8") as f:
             brief = json.load(f)
         effort["now"] = API_EFFORT[level_of(brief)]
-        log("level %s, topic %s" % (level_of(brief), brief.get("topic") or "(writer's choice)"))
+        log("%s, level %s, topic %s" % (GRADE_NAMES[grade_of(brief)], level_of(brief), brief.get("topic") or "(writer's choice)"))
         puzzle, checked = generate(brief, ask)
         result = {"ok": True, "puzzle": puzzle, "checked": checked}
     except GenerationError as e:

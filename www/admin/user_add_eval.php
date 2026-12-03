@@ -59,6 +59,14 @@ try {
         'require_password_setup' => true,
     ]);
 
+    // Their grade decides what puzzles are written for them. (Skipped quietly
+    // if the grade column is not there yet: they start in the default grade.)
+    try {
+        UserManagement::setGrade($ctx, $userId, (int)($_POST['grade'] ?? UserManagement::DEFAULT_GRADE));
+    } catch (Throwable $e) {
+        // leave the default
+    }
+
     // Every user gets a site right away, so there is nothing else to set up
     // before they can start writing puzzles. Admins pick the domain later.
     $siteNote = '';
