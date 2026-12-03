@@ -19,6 +19,25 @@ final class ActivityLog {
    * @param string       $actionType  Application-defined action identifier (e.g. 'user.update_profile')
    * @param array        $metadata  Arbitrary key-value pairs to json_encode and store
    */
+  /**
+   * The distinct whole-number values one metadata key took in entries of one
+   * action type: for instance every puzzle_id that has a 'puzzle.update'
+   * entry, which is how hand-edited puzzles are told apart.
+   * @return int[]
+   */
+  public static function metadataIdsFor(string $actionType, string $key): array {
+    $st = self::pdo()->prepare('SELECT json_metadata FROM activity_log WHERE action_type = ?');
+    $st->execute([$actionType]);
+    $ids = [];
+    foreach ($st->fetchAll(\PDO::FETCH_COLUMN) as $json) {
+      $meta = json_decode((string)$json, true);
+      if (is_array($meta) && isset($meta[$key]) && (int)$meta[$key] > 0) {
+        $ids[(int)$meta[$key]] = true;
+      }
+    }
+    return array_keys($ids);
+  }
+
   public static function log(?\UserContext $ctx, string $actionType, array $metadata = []): void {
     // Normalize
     $action = trim((string)$actionType);

@@ -232,21 +232,54 @@ final class PuzzleManagement {
     }
 
     /**
-     * Delete every puzzle on every site, and with them the answers people
-     * gave (by foreign key) and the records of "Write me a puzzle" requests.
-     * Accounts, sites and teams are not touched. Admins only; for starting
-     * the whole thing over (admin/reset.php). Returns how many puzzles went.
+     * Every puzzle that is not as Claude wrote it, on every site:
+     *   - 'written by hand': it did not come from "Write me a puzzle" (no
+     *     puzzle_generations row points at it);
+     *   - 'edited by hand': Claude wrote it, and someone changed it afterwards
+     *     in the editor (the activity log has a 'puzzle.update' for it). The
+     *     log does not say which part was changed, so any edit counts: the
+     *     hint, the answer, the level or the wording.
+     * For the clean-up on admin/cleanup.php. Newest first within each owner.
+     *
+     * @return array<int,array{id:int,user_id:int,first_name:string,title:string,slug:string,is_published:int,why:string}>
      */
-    public static function deleteAll(?UserContext $ctx): int {
+    public static function listNotAsWritten(): array {
+        $edited = array_fill_keys(ActivityLog::metadataIdsFor('puzzle.update', 'puzzle_id'), true);
+        $rows = self::pdo()->query(
+            'SELECT p.id, p.user_id, u.first_name, p.title, p.slug, p.is_published,
+                    (SELECT COUNT(*) FROM puzzle_generations g WHERE g.puzzle_id = p.id) AS written_by_claude
+             FROM puzzles p JOIN users u ON u.id = p.user_id
+             ORDER BY u.first_name, u.id, p.id DESC'
+        )->fetchAll();
+        $out = [];
+        foreach ($rows as $row) {
+            $why = (int)$row['written_by_claude'] === 0 ? 'written by hand' : (isset($edited[(int)$row['id']]) ? 'edited by hand' : null);
+            if ($why !== null) {
+                unset($row['written_by_claude']);
+                $out[] = ['id' => (int)$row['id'], 'user_id' => (int)$row['user_id'], 'is_published' => (int)$row['is_published'], 'why' => $why] + $row;
+            }
+        }
+        return $out;
+    }
+
+    /**
+     * Delete the puzzles listNotAsWritten() names, with the answers people gave
+     * to them (by foreign key). Accounts, sites, teams and every other puzzle
+     * are left alone. Admins only. Returns how many were deleted.
+     */
+    public static function deleteNotAsWritten(?UserContext $ctx): int {
         if (!$ctx || !$ctx->admin) {
             throw new RuntimeException('Admins only');
         }
-        $count = (int)self::pdo()->query('SELECT COUNT(*) FROM puzzles')->fetchColumn();
-        self::pdo()->exec('DELETE FROM puzzle_generations');
-        self::pdo()->exec('DELETE FROM puzzle_answers');
-        self::pdo()->exec('DELETE FROM puzzles');
-        self::log('puzzle.delete_all', ['count' => $count]);
-        return $count;
+        $doomed = self::listNotAsWritten();
+        if ($doomed === []) {
+            return 0;
+        }
+        $ids = array_column($doomed, 'id');
+        $st = self::pdo()->prepare('DELETE FROM puzzles WHERE id IN (' . implode(',', array_fill(0, count($ids), '?')) . ')');
+        $st->execute($ids);
+        self::log('puzzle.delete_not_as_written', ['count' => count($ids), 'puzzle_ids' => $ids, 'titles' => array_column($doomed, 'title')]);
+        return count($ids);
     }
 
     public static function delete(?UserContext $ctx, int $id): void {

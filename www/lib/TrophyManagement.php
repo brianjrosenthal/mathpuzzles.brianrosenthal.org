@@ -130,19 +130,37 @@ final class TrophyManagement {
         return $new;
     }
 
-    /** Take every trophy away from everyone. Admins only; for starting over (admin/reset.php). */
-    public static function deleteAll(?UserContext $ctx): int {
+    /**
+     * Work everyone's trophies out again from what is true now: a trophy whose
+     * count is no longer reached (because puzzles were deleted) is taken away,
+     * and the ones still earned are kept with their original dates. Nothing is
+     * celebrated. Admins only; used after a clean-up (admin/cleanup.php).
+     * Returns how many trophies were taken away.
+     */
+    public static function recalculateAll(?UserContext $ctx): int {
         if (!$ctx || !$ctx->admin) {
             throw new RuntimeException('Admins only');
         }
-        $count = (int)self::pdo()->query('SELECT COUNT(*) FROM user_trophies')->fetchColumn();
-        self::pdo()->exec('DELETE FROM user_trophies');
+        $removed = 0;
+        $userIds = self::pdo()->query('SELECT DISTINCT user_id FROM user_trophies')->fetchAll(PDO::FETCH_COLUMN);
+        foreach ($userIds as $userId) {
+            $counts = self::countsFor((int)$userId);
+            foreach (array_keys(self::wonBy((int)$userId)) as $key) {
+                $t = self::TROPHIES[$key] ?? null;
+                if ($t !== null && $counts[$t['counts']] >= $t['needs']) {
+                    continue;
+                }
+                $st = self::pdo()->prepare('DELETE FROM user_trophies WHERE user_id = ? AND trophy_key = ?');
+                $st->execute([(int)$userId, $key]);
+                $removed++;
+            }
+        }
         try {
-            ActivityLog::log($ctx, 'trophy.delete_all', ['count' => $count]);
+            ActivityLog::log($ctx, 'trophy.recalculate', ['removed' => $removed]);
         } catch (\Throwable $e) {
             // Best-effort logging; never disrupt the main flow.
         }
-        return $count;
+        return $removed;
     }
 
     /**
