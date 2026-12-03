@@ -130,7 +130,7 @@ summary::marker { color: var(--accent); }
 
 @media print {
   body.site { font-size: 12pt; background: white; color: black; }
-  .site-header, .site-footer, .owner-bar, details, .notice, .archive, .older-newer, .badge-draft, .answer-box, .trophies, .trophy-banner, .fireworks, .nav-write { display: none; }
+  .site-header, .site-footer, .owner-bar, details, .notice, .archive, .older-newer, .badge-draft, .answer-box, .trophies, .trophy-banner, .fireworks, .nav-write, .level-filter { display: none; }
   .site-main { max-width: none; }
   h1 { font-size: 26pt; }
 }
@@ -281,3 +281,7 @@ summary::marker { color: var(--accent); }
 /* ===== The owner's grade, under the site name ===== */
 .brand > span { display: inline-flex; flex-direction: column; line-height: 1.15; }
 .brand-grade { font: 700 .72rem/1.2 'DM Sans', system-ui, sans-serif; letter-spacing: .04em; text-transform: uppercase; color: var(--accent); }
+
+/* ===== All puzzles: the Easy / Medium / Hard filter ===== */
+.level-filter { flex-wrap: wrap; margin-top: -0.4rem; }
+.level-filter span { font-weight: 400; opacity: .7; margin-left: .15em; }

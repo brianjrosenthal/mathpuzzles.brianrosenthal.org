@@ -44,6 +44,14 @@ No framework and no build step. The app is modelled on kidsthatteach.org
 - **Trophies.** Won for posting 1, 2, 5 and 10 puzzles and for solving 1, 5,
   10 and 25 (`lib/TrophyManagement.php`), celebrated when won, and shown on a
   shelf on each child's homepage.
+- **Grades.** Everyone has a school grade, kindergarten to 8th (set by an
+  admin under Admin → Users; 4th by default), shown under their site's name,
+  in the directory and on the leaderboard. "Write me a puzzle" writes for the
+  site owner's grade. Fourth and fifth graders choose from the topic list;
+  first graders get one of sixteen first-grade areas picked for them (balance
+  scales, counting, patterns and so on, with pictures made of emoji); for
+  every other grade Claude chooses what suits that grade. The instructions
+  are `www/lib/puzzlegen/prompt.md` plus one `grade-*.md` per band.
 - **Leaderboard.** One board for all the sites, at `/leaderboard/` on the
   main site and inside every child's site. Points: 30, 50 or 70 for solving an
   easy, medium or hard puzzle on any site, your own included, and 5 to a

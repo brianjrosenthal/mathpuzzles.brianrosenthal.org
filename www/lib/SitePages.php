@@ -230,9 +230,28 @@ final class SitePages {
         self::open($view, 'All puzzles', '/puzzles/', []);
 
         echo '<h1>All puzzles</h1>';
-        $puzzles = PuzzleManagement::listForUser((int)$view['site']['user_id'], $view['can_edit']);
-        if ($puzzles === []) {
+        $all = PuzzleManagement::listForUser((int)$view['site']['user_id'], $view['can_edit']);
+        if ($all === []) {
             echo self::noPuzzlesYetHtml($view, $here);
+            self::close($view);
+            return;
+        }
+
+        // ?level=easy|medium|hard shows only that level; anything else shows all.
+        $levels = array_map('strtolower', PuzzleManagement::DIFFICULTY_LABELS);      // 1 => 'easy', ...
+        $wanted = array_search(strtolower(trim((string)($_GET['level'] ?? ''))), $levels, true);
+        $counts = array_count_values(array_map(static fn(array $p): int => (int)$p['difficulty'], $all));
+        echo '<nav class="lb-tabs level-filter" aria-label="Show puzzles by level">'
+           . '<a href="' . self::h($here) . '"' . ($wanted === false ? ' aria-current="page"' : '') . '>All <span>' . count($all) . '</span></a>';
+        foreach (PuzzleManagement::DIFFICULTY_LABELS as $stars => $label) {
+            echo '<a href="' . self::h($here . '?level=' . $levels[$stars]) . '"' . ($wanted === $stars ? ' aria-current="page"' : '') . '>'
+               . self::h($label) . ' <span>' . (int)($counts[$stars] ?? 0) . '</span></a>';
+        }
+        echo '</nav>';
+
+        $puzzles = $wanted === false ? $all : array_values(array_filter($all, static fn(array $p): bool => (int)$p['difficulty'] === $wanted));
+        if ($puzzles === []) {
+            echo '<p class="empty">No ' . self::h($levels[$wanted]) . ' puzzles here yet.</p>';
         }
         foreach (PuzzleManagement::groupByTopic($puzzles) as $topic => $group) {
             echo '<section><h2 class="topic-heading">' . self::h($topic === '' ? 'More puzzles' : $topic) . '</h2>'

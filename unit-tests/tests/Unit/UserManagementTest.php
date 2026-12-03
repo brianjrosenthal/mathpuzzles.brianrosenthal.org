@@ -271,4 +271,33 @@ final class UserManagementTest extends TestCase
         $this->expectException(RuntimeException::class);
         UserManagement::createPasswordResetToken($admin, 999999);
     }
+
+    public function testEveryoneStartsInFourthGradeAndOnlyAnAdminChangesIt(): void
+    {
+        test_reset_all();
+        $admin = test_seed_admin();
+        $eve = test_seed_user('eve@example.com', 'Eve');
+
+        $this->assertSame(4, UserManagement::gradeOf(UserManagement::findById($eve->id)));
+        $this->assertSame(4, UserManagement::gradeOf(null));
+        $this->assertSame(4, UserManagement::gradeOf(['first_name' => 'No grade column yet']), 'before the migration everyone reads as 4th grade');
+
+        UserManagement::setGrade($admin, $eve->id, 1);
+        $this->assertSame(1, UserManagement::gradeOf(UserManagement::findById($eve->id)));
+        $this->assertSame('1st grade', UserManagement::gradeLabel(1));
+        UserManagement::setGrade($admin, $eve->id, 0);
+        $this->assertSame('Kindergarten', UserManagement::gradeLabel(UserManagement::gradeOf(UserManagement::findById($eve->id))));
+        $this->assertSame(0, UserManagement::gradesByUser()[$eve->id]);
+
+        foreach ([[$admin, 9], [$admin, -1]] as [$ctx, $grade]) {
+            try {
+                UserManagement::setGrade($ctx, $eve->id, $grade);
+                $this->fail("grade $grade should have been refused");
+            } catch (InvalidArgumentException $e) {
+                $this->assertSame(0, UserManagement::gradeOf(UserManagement::findById($eve->id)));
+            }
+        }
+        $this->expectException(RuntimeException::class);
+        UserManagement::setGrade($eve, $eve->id, 5);
+    }
 }

@@ -350,4 +350,44 @@ final class PuzzleGenerationManagementTest extends TestCase
         $recent = PuzzleGenerationManagement::listRecent(5);
         $this->assertSame([$id, 'Eve', 'failed', 'Easy · Fractions'], [(int)$recent[0]['id'], $recent[0]['first_name'], $recent[0]['status'], $recent[0]['requested_focus']]);
     }
+
+    public function testPuzzlesAreWrittenForTheSiteOwnersGrade(): void
+    {
+        $this->result = null;
+        // Fourth grade, the default: the child picks from the topic list.
+        PuzzleGenerationManagement::start($this->eve, $this->eve->id, '', 'easy', 'fractions');
+        $brief = json_decode((string)file_get_contents($this->launched[0]['brief']), true);
+        $this->assertSame(4, $brief['grade']);
+        $this->assertTrue(PuzzleGenerationManagement::gradeChoosesTopic(4));
+        PuzzleGenerationManagement::cancel($this->eve, $this->launched[0]['id']);
+
+        // First grade: an area is picked for them from the first-grade list.
+        UserManagement::setGrade($this->admin, $this->eve->id, 1);
+        $this->assertSame(1, PuzzleGenerationManagement::gradeForUser($this->eve->id));
+        $this->assertFalse(PuzzleGenerationManagement::gradeChoosesTopic(1));
+        $id = PuzzleGenerationManagement::start($this->eve, $this->eve->id, '', 'easy');
+        $brief = json_decode((string)file_get_contents($this->launched[1]['brief']), true);
+        $this->assertSame(1, $brief['grade']);
+        $this->assertContains($brief['topic'], array_column(PuzzleGenerationManagement::GRADE_1_TOPICS, 'label'));
+        $this->assertNotContains($brief['topic'], ['Fractions', 'Decimals', 'Work problems'], 'nothing from the fourth-grade list');
+        $this->assertStringStartsWith('Easy · ' . $brief['topic'], PuzzleGenerationManagement::findById($id)['requested_focus']);
+        PuzzleGenerationManagement::cancel($this->eve, $id);
+        try {
+            PuzzleGenerationManagement::start($this->eve, $this->eve->id, '', 'easy', 'fractions');
+            $this->fail('a fourth-grade topic is not offered to a first grader');
+        } catch (InvalidArgumentException $e) {
+            $this->assertCount(2, $this->launched);
+        }
+        $this->assertGreaterThan(0, PuzzleGenerationManagement::start($this->eve, $this->eve->id, '', 'medium', 'balance'));
+        PuzzleGenerationManagement::cancel($this->eve, $this->launched[2]['id']);
+
+        // Seventh grade: no list; the writer chooses.
+        UserManagement::setGrade($this->admin, $this->eve->id, 7);
+        $this->assertSame([], PuzzleGenerationManagement::topicsForGrade(7));
+        $this->assertSame('', PuzzleGenerationManagement::pickTopic($this->eve->id, 'hard'));
+        $id = PuzzleGenerationManagement::start($this->eve, $this->eve->id, '', 'hard');
+        $brief = json_decode((string)file_get_contents($this->launched[3]['brief']), true);
+        $this->assertSame([7, '', ''], [$brief['grade'], $brief['topic'], $brief['topic_tag']]);
+        $this->assertSame('Hard · 7th grade puzzle', PuzzleGenerationManagement::findById($id)['requested_focus']);
+    }
 }
