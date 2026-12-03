@@ -158,7 +158,7 @@ final class SiteManagement {
         }
         $slug = Slugger::makeUnique($base, [self::class, 'slugExists']);
 
-        $about = "These are math puzzles I made. Grab a pencil and some scrap paper, try one, and open the hint if you get stuck.";
+        $about = "These are math puzzles I made. Grab a pencil and some scrap paper, try one, and type in your answer to see if you are right.";
         $st = self::pdo()->prepare(
             'INSERT INTO sites (user_id, slug, title, tagline, about_markdown, accent_color)
              VALUES (?, ?, ?, ?, ?, ?)'

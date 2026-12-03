@@ -12,7 +12,7 @@ require_once __DIR__ . '/SiteResolver.php';
 
 /**
  * The "Write me a puzzle" button: asks Claude for a puzzle and publishes it on
- * the child's site. The puzzle has a hint but no solution: readers work the
+ * the child's site. The puzzle has no hint and no solution: readers work the
  * answer out and type it in to be checked. All SQL for puzzle_generations lives here.
  *
  * Writing a puzzle takes a minute or two, longer than a web request should
@@ -208,7 +208,7 @@ final class PuzzleGenerationManagement {
             ];
             if ($i < self::RECENT_IN_FULL) {
                 $md = '# ' . $p['title'] . "\n\n" . trim((string)$p['question_markdown']);
-                foreach (['hint_markdown' => 'Hint', 'solution_markdown' => 'Solution', 'further_markdown' => 'Go further'] as $col => $heading) {
+                foreach (['solution_markdown' => 'Solution', 'further_markdown' => 'Go further'] as $col => $heading) {
                     if (trim((string)$p[$col]) !== '') {
                         $md .= "\n\n## " . $heading . "\n\n" . trim((string)$p[$col]);
                     }
@@ -374,7 +374,7 @@ final class PuzzleGenerationManagement {
                     'topics' => array_slice(array_map('strval', (array)($p['topics'] ?? [])), 0, PuzzleManagement::MAX_TOPICS),
                     'difficulty' => (int)($p['difficulty'] ?? PuzzleManagement::MIN_DIFFICULTY),
                     'question_markdown' => (string)($p['question_markdown'] ?? ''),
-                    'hint_markdown' => (string)($p['hint_markdown'] ?? ''),
+                    'hint_markdown' => '',            // puzzles no longer have hints
                     // Written puzzles carry no solution: readers work the answer
                     // out, type it in, and it is checked against 'answer'.
                     'solution_markdown' => '',

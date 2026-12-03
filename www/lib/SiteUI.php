@@ -280,8 +280,8 @@ final class SiteUI {
     }
 
     /**
-     * A whole puzzle: topics and stars, title, the question, the hint and
-     * solution folded away, the "Your answer" box, and the "go further"
+     * A whole puzzle: topics and stars, title, the question, the solution
+     * folded away, the "Your answer" box, and the "go further"
      * follow-up. Parts the author left empty are skipped.
      *
      * @param ?array $answering null = no answer box (nobody signed in, or the
@@ -298,10 +298,8 @@ final class SiteUI {
         $html .= '<h1>' . self::h($puzzle['title'])
                . (empty($puzzle['is_published']) ? ' <span class="badge-draft">Draft</span>' : '') . '</h1>';
         $html .= self::proseHtml((string)$puzzle['question_markdown'], 'puzzle-question');
-        $hint = MarkdownRenderer::toHtml((string)$puzzle['hint_markdown']);
-        if ($hint !== '') {
-            $html .= '<details><summary>Hint</summary><div class="prose">' . $hint . '</div></details>';
-        }
+        // Hints are switched off: a puzzle's hint_markdown, where an older one
+        // has it, is not shown to anyone.
         // A puzzle readers can answer keeps its solution back until they have
         // solved it (answer_eval.php hands it over then); otherwise it is there
         // to open, as before.
