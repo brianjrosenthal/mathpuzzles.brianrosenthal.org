@@ -383,9 +383,13 @@ def writing_prompt(brief):
         text += "The child's wish (their words): %s\n" % json.dumps(focus, ensure_ascii=False)
     like = str(brief.get("like") or "").strip()
     if like:
-        text += ("\nThe child asked for another puzzle like this one. Write a new puzzle of the same kind: the same "
-                 "skill, the same number of steps, the same level. Give it a new story, new numbers and a new title; "
-                 "do not reuse its names, its things or its answer.\n\n" + like + "\n")
+        text += ("\nThe child asked for another puzzle like this one. Write a very similar puzzle: keep its structure "
+                 "exactly (the same kind of question, the same steps to solve it, about the same length and wording) "
+                 "and change the numbers, so that it is a fresh problem with a different answer. Change the names and "
+                 "the things in the story too, but keep the same sort of setting. Give it a new title. This takes "
+                 "the place of the usual rule about not repeating an earlier puzzle: here, staying close is the "
+                 "point. Work the new answer out from the new numbers; do not carry anything over.\n\n"
+                 "The puzzle to stay close to:\n\n" + like + "\n")
     earlier = brief.get("earlier") or []
     if earlier:
         text += "\nEarlier puzzles on this site, newest first, as [title, topics, difficulty, teaser]:\n"
