@@ -14,6 +14,7 @@
 #   ~/scarsdalemath.com/                                   the web root, rebuilt on every deploy
 #   ~/scarsdalemath.com.old/                               the web root before the last deploy
 #   ~/deploy/scarsdalemath.com.deploy.log                  webhook and deploy output
+#   ~/deploy/scarsdalemath.com.jobs/                       "Write me a puzzle" job files and logs
 #
 # Edit config.local.php in the secrets directory, never in the web root: every
 # deploy installs it afresh.
@@ -24,8 +25,10 @@
 #
 # Runs as the site user (no root): on DreamHost PHP runs as this same user, so
 # nothing needs chown. The only things in the web root that survive a deploy
-# are logs/ (the app's logs and the puzzle writer's job files), .well-known
-# and DreamHost's .dh-diag link.
+# are logs/ (the app's logs), .well-known and DreamHost's .dh-diag link. The
+# puzzle writer's job files are not in the web root at all: logs/puzzlegen is
+# a link to $JOBS_DIR, so a puzzle being written while a deploy happens keeps
+# its files and its log.
 #
 # A push to GitHub runs this script through the webhook (www/gitwebhook.php),
 # which appends the output to ~/deploy/scarsdalemath.com.deploy.log.
@@ -49,6 +52,8 @@ SITE_HOME="${SITE_HOME:-${HOME:-$(getent passwd "$(id -u)" | cut -d: -f6)}}"
 REPO_DIR="${REPO_DIR:-$SITE_HOME/deploy/scarsdalemath.com}"
 SECRETS_DIR="${SECRETS_DIR:-$SITE_HOME/deploy/scarsdalemath.com.secrets}"
 BRANCH="${BRANCH:-main}"
+
+JOBS_DIR="${JOBS_DIR:-$SITE_HOME/deploy/scarsdalemath.com.jobs}"
 
 WEB_ROOT="${WEB_ROOT:-$SITE_HOME/scarsdalemath.com}"
 OLD_ROOT="$WEB_ROOT.old"
@@ -123,6 +128,16 @@ if [ -d "$WEB_ROOT/logs" ]; then
 fi
 mkdir -p "$NEW_ROOT/logs"
 chmod 0755 "$NEW_ROOT/logs"
+
+# logs/puzzlegen -> $JOBS_DIR, outside the web root. The first time, whatever
+# job files the live root still holds in a real directory are brought across.
+mkdir -p "$JOBS_DIR"
+chmod 0700 "$JOBS_DIR"
+if [ -d "$WEB_ROOT/logs/puzzlegen" ] && [ ! -L "$WEB_ROOT/logs/puzzlegen" ]; then
+    cp -a "$WEB_ROOT/logs/puzzlegen/." "$JOBS_DIR/"
+fi
+rm -rf "$NEW_ROOT/logs/puzzlegen"
+ln -s "$JOBS_DIR" "$NEW_ROOT/logs/puzzlegen"
 
 # carry over a Let's Encrypt challenge dir if the current root has one
 if [ -d "$WEB_ROOT/.well-known" ]; then

@@ -41,6 +41,13 @@ header_html('Writing a puzzle');
     <a class="button primary" href="<?=h(ManageUI::dashboardUrl($userId))?>">Back to my puzzles</a>
     <a class="button" href="<?=h(ManageUI::dashboardUrl($userId))?>#write-me-a-puzzle">Try again</a>
   </div>
+  <?php if (!$failed): ?>
+    <form method="post" action="/manage/puzzle_generate_cancel_eval.php" id="generate-cancel" class="generate-cancel">
+      <input type="hidden" name="csrf" value="<?=h(csrf_token())?>">
+      <input type="hidden" name="id" value="<?= (int)$job['id'] ?>">
+      <button type="submit" class="button small">Stop and ask again</button>
+    </form>
+  <?php endif; ?>
   <noscript><p class="small"><a href="">Check again</a></p></noscript>
 </div>
 <?= ApplicationUI::jsScript('/manage/manage.js') ?>

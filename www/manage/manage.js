@@ -60,6 +60,8 @@
       text.className = 'error';
       document.getElementById('generate-spinner').hidden = true;
       document.getElementById('generate-actions').hidden = false;
+      var cancel = document.getElementById('generate-cancel');
+      if (cancel) cancel.hidden = true;
     }
 
     function poll() {

@@ -87,6 +87,7 @@ class ApplicationUI {
                     ['path' => '/admin/users.php', 'label' => 'Users'],
                     ['path' => '/admin/sites.php', 'label' => 'Sites'],
                     ['path' => '/admin/teams.php', 'label' => 'Teams'],
+                    ['path' => '/admin/puzzle_requests.php', 'label' => 'Puzzle requests'],
                     ['path' => '/admin/cleanup.php', 'label' => 'Clean up puzzles'],
                     ['path' => '/admin/settings.php', 'label' => 'Settings'],
                     ['path' => '/admin/migrations.php', 'label' => 'Migrations'],

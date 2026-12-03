@@ -251,4 +251,103 @@ final class PuzzleGenerationManagementTest extends TestCase
         $this->result = null;
         $this->assertGreaterThan(0, PuzzleGenerationManagement::start($this->eve, $this->eve->id, '', 'medium', 'work'));
     }
+
+    /** A process id that is certainly not running. */
+    private function deadPid(): int
+    {
+        $pid = 4000000;
+        while (function_exists('posix_kill') && @posix_kill($pid, 0)) {
+            $pid++;
+        }
+        return $pid;
+    }
+
+    public function testAJobWhoseProcessDiesIsStartedAgainOnceThenGivenUpOn(): void
+    {
+        $this->result = null;                                  // the script never leaves a result
+        $id = PuzzleGenerationManagement::start($this->eve, $this->eve->id, '', 'hard', 'cryptarithms');
+        $files = PuzzleGenerationManagement::jobFiles($id);
+        $this->assertCount(1, $this->launched);
+
+        // It said which process it was, and that process is gone.
+        file_put_contents($files['pid'], (string)$this->deadPid());
+        $this->assertSame('running', PuzzleGenerationManagement::refresh($this->eve, $id)['status']);
+        $this->assertCount(1, $this->launched, 'not within the first seconds: its result may still be arriving');
+
+        pdo()->exec('UPDATE puzzle_generations SET created_at = NOW() - INTERVAL 1 MINUTE WHERE id = ' . $id);
+        $this->assertSame('running', PuzzleGenerationManagement::refresh($this->eve, $id)['status']);
+        $this->assertCount(2, $this->launched, 'started again, with the same briefing');
+        $this->assertSame($files['brief'], $this->launched[1]['brief']);
+        $this->assertFileDoesNotExist($files['pid']);
+        $this->assertStringContainsString('starting again', (string)file_get_contents($files['log']));
+
+        // Polling while the new process has not announced itself does nothing more.
+        PuzzleGenerationManagement::refresh($this->eve, $id);
+        $this->assertCount(2, $this->launched);
+
+        // The second one dies too: the job fails, and its owner can ask again at once.
+        file_put_contents($files['pid'], (string)$this->deadPid());
+        $job = PuzzleGenerationManagement::refresh($this->eve, $id);
+        $this->assertSame('failed', $job['status']);
+        $this->assertStringContainsString('stopped before it finished', (string)$job['message']);
+        $this->assertCount(2, $this->launched);
+        $this->assertNull(PuzzleGenerationManagement::findRunningForUser($this->eve->id));
+        $this->assertGreaterThan(0, PuzzleGenerationManagement::start($this->eve, $this->eve->id, ''));
+    }
+
+    public function testARestartedJobThatFinishesIsPublishedAsUsual(): void
+    {
+        $this->result = null;
+        $id = PuzzleGenerationManagement::start($this->eve, $this->eve->id, '');
+        $files = PuzzleGenerationManagement::jobFiles($id);
+        file_put_contents($files['pid'], (string)$this->deadPid());
+        pdo()->exec('UPDATE puzzle_generations SET created_at = NOW() - INTERVAL 1 MINUTE WHERE id = ' . $id);
+
+        $this->result = ['ok' => true, 'checked' => true, 'puzzle' => $this->puzzle()];   // the second attempt works
+        PuzzleGenerationManagement::refresh($this->eve, $id);
+        $job = PuzzleGenerationManagement::refresh($this->eve, $id);
+        $this->assertSame('done', $job['status']);
+        $this->assertNotNull($job['puzzle_id']);
+        foreach (['brief', 'result', 'pid', 'attempt'] as $file) {
+            $this->assertFileDoesNotExist($files[$file]);
+        }
+    }
+
+    public function testAJobWithALiveProcessIsLeftAlone(): void
+    {
+        $this->result = null;
+        $id = PuzzleGenerationManagement::start($this->eve, $this->eve->id, '');
+        // This test's own process stands in for the script: alive, but not the script.
+        file_put_contents(PuzzleGenerationManagement::jobFiles($id)['pid'], '1');
+        pdo()->exec('UPDATE puzzle_generations SET created_at = NOW() - INTERVAL 1 MINUTE WHERE id = ' . $id);
+        $this->assertSame('running', PuzzleGenerationManagement::refresh($this->eve, $id)['status']);
+        $this->assertCount(1, $this->launched, 'no process id worth trusting, so nothing is restarted');
+    }
+
+    public function testTheOwnerOrAnAdminCanCancelAJobAndTheListShowsIt(): void
+    {
+        $this->result = null;
+        $id = PuzzleGenerationManagement::start($this->eve, $this->eve->id, '', 'easy', 'fractions');
+        file_put_contents(PuzzleGenerationManagement::jobFiles($id)['log'], "16:13:39 using the Claude API\nkey sk-ant-api03-SECRETsecret\n");
+        $this->assertStringContainsString('using the Claude API', PuzzleGenerationManagement::logTail($id));
+        $this->assertStringNotContainsString('SECRETsecret', PuzzleGenerationManagement::logTail($id));
+
+        $milton = test_seed_user('milton@example.com', 'Milton');
+        try {
+            PuzzleGenerationManagement::cancel($milton, $id);
+            $this->fail('another child must not cancel it');
+        } catch (RuntimeException $e) {
+            $this->assertSame('running', PuzzleGenerationManagement::findById($id)['status']);
+        }
+
+        PuzzleGenerationManagement::cancel($this->eve, $id);
+        $job = PuzzleGenerationManagement::findById($id);
+        $this->assertSame('failed', $job['status']);
+        $this->assertSame('This puzzle was cancelled.', $job['message']);
+        PuzzleGenerationManagement::cancel($this->admin, $id);          // already over: nothing happens
+        $this->assertNotSame('', PuzzleGenerationManagement::logTail($id), 'the log of a failed job is kept');
+
+        $recent = PuzzleGenerationManagement::listRecent(5);
+        $this->assertSame([$id, 'Eve', 'failed', 'Easy · Fractions'], [(int)$recent[0]['id'], $recent[0]['first_name'], $recent[0]['status'], $recent[0]['requested_focus']]);
+    }
 }

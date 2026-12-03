@@ -460,3 +460,7 @@ body.auth {
 /* ===== Admin: teams ===== */
 .inline-form { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin: 0; }
 .inline-form input[type="text"] { flex: 1 1 200px; max-width: 320px; }
+
+/* ===== Admin: puzzle requests ===== */
+.job-log { margin: 6px 0 0; padding: 10px 12px; background: #1f2430; color: #e6e8eb; border-radius: 8px; font: 0.8rem/1.45 ui-monospace, Menlo, monospace; white-space: pre-wrap; overflow-wrap: anywhere; max-height: 320px; overflow: auto; }
+.generate-cancel { margin-top: 18px; }
